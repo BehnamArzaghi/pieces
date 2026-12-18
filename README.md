@@ -8,7 +8,7 @@ recorder and studio (`BehnamArzaghi/voice-capture`), where the pages are built.
 
 ## Layout
 
-    index.html        the front page (a placeholder until the first piece is published)
+    index.html        the front page: a link to each published piece
     <name>/           one folder per published piece, self-contained, relative paths only
     .nojekyll         tells GitHub Pages to serve the files as they are
 
@@ -16,7 +16,7 @@ The site is served by GitHub Pages from the `main` branch.
 
 ## Status
 
-No piece is published yet. A piece is added only on Behnam's word ("publish NAME").
+Published: `miracles/` (Miracles and mereologies, 18 Dec 2026). A piece is added only on Behnam's word ("publish NAME").
 
 ## How a piece gets here
 
