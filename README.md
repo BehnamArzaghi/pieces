@@ -16,7 +16,7 @@ The site is served by GitHub Pages from the `main` branch.
 
 ## Status
 
-Published: `miracles/` (Miracles and mereologies, 18 Dec 2026). A piece is added only on Behnam's word ("publish NAME").
+Published: `miracles/` (Miracles & Mere-Ologies, 18 Dec 2026). A piece is added only on Behnam's word ("publish NAME").
 
 ## How a piece gets here
 
