@@ -7,7 +7,7 @@
 
      PieceStyle.compose(P0, state)  -> { P, fx }     state = { dials: {weather, matter, voice}, wheels: {letters, motion}, font }
      PieceStyle.wheel(host, opts)   -> { node, set(pos), redraw() }
-     PieceStyle.mark(g, scene, time)                 the play mark, for the words' pass
+     PieceStyle.playMark(g, r, ink), eye(g, r, o)    the play mark of every play knob; the eye of the knob that opens the rest
      PieceStyle.overlay(ctx, scene, t, fx, boxes, playing) */
 (function (root) {
   "use strict";
@@ -133,7 +133,9 @@
     } else { x.shadowColor = "rgba(20,8,14,.6)"; x.shadowBlur = px * 0.12; x.fillStyle = INK; x.fillText(text, mx, my); }
     g.save(); g.globalAlpha *= alpha == null ? 1 : alpha; g.drawImage(c, cx - w / 2, cy - h / 2, w, h); g.restore();
   }
+  /* the sky in the windows: the evening's own, top, middle and low (the page hands them over as the hour moves, PieceStyle.skySet) */
   const SKY = ["#4a3466", "#b0587a", "#f0a04a"];
+  function skySet(a) { let ch = false; for (let i = 0; i < 3; i++) if (a[i] && a[i] !== SKY[i]) { SKY[i] = a[i]; ch = true; } return ch; }
   function sky(g, x, y, w, h) { const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, SKY[0]); gr.addColorStop(0.55, SKY[1]); gr.addColorStop(1, SKY[2]); g.fillStyle = gr; g.fillRect(x, y, w, h); }
 
   /* the motion wheel's centre: a word arriving and living, on a loop, as the setting has it */
@@ -177,7 +179,8 @@
     const n = 96, A = pictA || (pictA = Object.assign(document.createElement("canvas"), { width: n, height: n })), a = A.getContext("2d");
     const mixc = (c0, c1, u) => `rgb(${c0.map((v, i) => Math.round(lerp(v, c1[i], u))).join(",")})`, sm = (u) => { u = clamp(u); return u * u * (3 - 2 * u); };
     const night = sm((wx - 0.25) / 0.6), sky = a.createLinearGradient(0, 0, 0, n);
-    sky.addColorStop(0, mixc([122, 95, 176], [10, 12, 40], night)); sky.addColorStop(1, mixc([255, 170, 84], [36, 30, 78], night)); a.fillStyle = sky; a.fillRect(0, 0, n, n);
+    const hx = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+    sky.addColorStop(0, mixc(hx(SKY[0]), [10, 12, 40], night)); sky.addColorStop(1, mixc(hx(SKY[2]), [36, 30, 78], night)); a.fillStyle = sky; a.fillRect(0, 0, n, n);
     const bx = 48, by = 44, br = 15, body = mixc([255, 240, 176], [232, 236, 255], night);
     a.strokeStyle = body; a.lineCap = "round"; a.lineWidth = 3; a.globalAlpha = clamp(1 - wx * 2.2);   // rays: a clear, still evening
     for (let q = 0; q < 8; q++) { const t = q * Math.PI / 4; a.beginPath(); a.moveTo(bx + Math.cos(t) * (br + 5), by + Math.sin(t) * (br + 5)); a.lineTo(bx + Math.cos(t) * (br + 12), by + Math.sin(t) * (br + 12)); a.stroke(); }
@@ -210,7 +213,12 @@
        through a stretch on a wider one, so the pulled part has room past the rim */
     const GOO = o.goo || null, PAD = GOO ? 0.8 : 0, SIDE = Math.round(SIZE * (1 + 2 * PAD));
     const cv = document.createElement("canvas"); cv.width = cv.height = SIDE * dpr; const bc = GOO ? document.createElement("canvas") : cv; if (GOO) { bc.width = bc.height = SIZE * dpr; Object.assign(cv.style, { inset: "auto", left: -PAD * 100 + "%", top: -PAD * 100 + "%", width: (1 + 2 * PAD) * 100 + "%", height: (1 + 2 * PAD) * 100 + "%", pointerEvents: "none" }); }
-    const g = bc.getContext("2d"); g.scale(dpr, dpr); g.__dpr = dpr; el.append(cv); host.append(el);
+    const g0 = bc.getContext("2d"); g0.scale(dpr, dpr); g0.__dpr = dpr; el.append(cv); host.append(el); let g = g0;
+    /* the ball in two parts beside the whole, for a page that paints them apart (the glass through the words' own pass, the
+       window's picture over it): gb = the glass, its lines, marks and rims with no picture; wb = the window's picture alone */
+    const mk = (n) => { const c = document.createElement("canvas"); c.width = c.height = n; return c; };
+    const gb = mk(SIZE * dpr), wb = mk(SIZE * dpr), g1 = gb.getContext("2d"), g2 = wb.getContext("2d"); g1.scale(dpr, dpr); g1.__dpr = dpr; g2.scale(dpr, dpr); g2.__dpr = dpr;
+    const gcv = GOO ? mk(SIDE * dpr) : gb, wcv = GOO ? mk(SIDE * dpr) : wb;
     const toDisc = (sx, sy) => { const l2 = Math.hypot(sx, sy), li = Math.max(Math.abs(sx), Math.abs(sy)), k = l2 ? li / l2 : 0; return [sx * k, sy * k]; };          // square -> disc
     const toSquare = (vx, vy) => { const l2 = Math.hypot(vx, vy), li = Math.max(Math.abs(vx), Math.abs(vy)), k = li ? l2 / li : 0; return [vx * k, vy * k]; };
     const unit = (d) => { const l = Math.hypot(d[0], d[1]); return l > 1 ? [d[0] / l, d[1] / l] : [d[0], d[1]]; };
@@ -224,33 +232,46 @@
     function ring(n, u, w, al) { g.beginPath(); let pen = false;
       for (let q = 0; q <= 72; q++) { const t = q / 72 * 2 * Math.PI, ca = Math.cos(al), sa = Math.sin(al), px = n[0] * ca + (u[0] * Math.cos(t) + w[0] * Math.sin(t)) * sa, py = n[1] * ca + (u[1] * Math.cos(t) + w[1] * Math.sin(t)) * sa, pz = n[2] * ca + (u[2] * Math.cos(t) + w[2] * Math.sin(t)) * sa;
         if (pz < 0) { pen = false; continue; } g[pen ? "lineTo" : "moveTo"](C + px * R, C - py * R); pen = true; } }
-    function draw(time) {
+    function draw(time) { let val, mix, info;
+      for (let part = 0; part < 3; part++) { g = part === 1 ? g1 : part === 2 ? g2 : g0; const r = paint(part, time); if (!part && r) { val = r.val; mix = r.mix; info = r.info; } } g = g0;
+      if (o.bare) { el.setAttribute("aria-valuetext", o.text ? o.text() : ""); }
+      else { const txt = W ? (mix.k < 0.02 ? W.at[0].name : `${W.at[info.shown || mix.a].name} ${Math.round(mix.k * 100)}%`) : (o.text ? o.text(val) : `weather ${Math.round(val[0] * 100)}%, matter ${Math.round(val[1] * 100)}%`);
+        el.setAttribute("aria-valuetext", txt); el.setAttribute("aria-valuenow", String(Math.round((W ? mix.k : val[0]) * 100))); }
+      if (GOO) gooPaint();
+      if (o.onDraw) o.onDraw();
+    }
+    /* part 0: the whole ball; 1: all but the window's picture; 2: the window's picture alone */
+    function paint(part, time) {
       g.clearRect(0, 0, SIZE, SIZE);
+      /* a bare knob (o.bare(g, R, time)): no glass, no window, no rim; only its face, which leans toward the hand as a face does */
+      if (o.bare) { const v = [d[0] * VM, d[1] * VM], nz = Math.sqrt(Math.max(0, 1 - v[0] * v[0] - v[1] * v[1])), phi = Math.atan2(-v[1], v[0]);
+        if (part === 2) return null;
+        g.save(); g.translate(C + v[0] * R * 0.35, C - v[1] * R * 0.35); g.rotate(phi); g.scale(0.6 + 0.4 * nz, 1); g.rotate(-phi); o.bare(g, R, time == null ? REST : time); g.restore(); return null; }
+      const pic = part !== 1, body = part !== 2;
+      if (body) {
       const sph = g.createRadialGradient(C - R * 0.3, C - R * 0.36, R * 0.05, C, C, R);   // glass: light gathers at the highlight and again at the rim
-      sph.addColorStop(0, "rgba(255,255,255,.5)"); sph.addColorStop(0.3, "rgba(236,228,250,.2)"); sph.addColorStop(0.8, "rgba(225,215,245,.16)"); sph.addColorStop(1, "rgba(255,255,255,.42)");
-      g.fillStyle = sph; g.beginPath(); g.arc(C, C, R, 0, 2 * Math.PI); g.fill();
+      /* the glass alone (part 1) is for the words' pass, which takes anything over half there as solid: its highlight is kept under that */
+      sph.addColorStop(0, part === 1 ? "rgba(255,255,255,.3)" : "rgba(255,255,255,.5)"); sph.addColorStop(0.3, part === 1 ? "rgba(236,228,250,.22)" : "rgba(236,228,250,.2)"); sph.addColorStop(0.8, part === 1 ? "rgba(225,215,245,.18)" : "rgba(225,215,245,.16)"); sph.addColorStop(1, "rgba(255,255,255,.42)");
+      g.fillStyle = sph; g.beginPath(); g.arc(C, C, R, 0, 2 * Math.PI); g.fill(); }
       const v = flip ? [flip.n[0] * Math.sin(flip.th), flip.n[1] * Math.sin(flip.th)] : [d[0] * VM, d[1] * VM], nz = flip ? Math.cos(flip.th) : Math.sqrt(Math.max(0, 1 - v[0] * v[0] - v[1] * v[1])), n = [v[0], v[1], nz]; facing = nz;   // going over, the face is anywhere on the sphere, the back included
       const l = Math.hypot(v[0], v[1]), u = l > 1e-6 ? [v[0] / l * nz, v[1] / l * nz, -l] : [1, 0, 0], w = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
-      g.save(); g.beginPath(); g.arc(C, C, R, 0, 2 * Math.PI); g.clip(); g.lineWidth = 1; g.strokeStyle = "rgba(255,255,255,.34)";
+      if (body) { g.save(); g.beginPath(); g.arc(C, C, R, 0, 2 * Math.PI); g.clip(); g.lineWidth = 1; g.strokeStyle = "rgba(255,255,255,.34)";
       for (const al of [56, 74, 92, 110, 128]) { ring(n, u, w, rad(al)); g.stroke(); }
       for (let q = 0; q < 6; q++) { const t = q * Math.PI / 6, m = [u[0] * Math.cos(t) + w[0] * Math.sin(t), u[1] * Math.cos(t) + w[1] * Math.sin(t), u[2] * Math.cos(t) + w[2] * Math.sin(t)];   // meridians through the face
         g.beginPath(); let pen = false; for (let k = -75; k <= 75; k += 5) { const a = rad(k); if (Math.abs(k) < 42) { pen = false; continue; } const px = n[0] * Math.cos(a) + m[0] * Math.sin(a), py = n[1] * Math.cos(a) + m[1] * Math.sin(a), pz = n[2] * Math.cos(a) + m[2] * Math.sin(a); if (pz < 0) { pen = false; continue; } g[pen ? "lineTo" : "moveTo"](C + px * R, C - py * R); pen = true; } g.stroke(); }
-      g.restore();
+      g.restore(); }
       const mix = W ? wheelMix(W, d) : null, info = W ? { mix, shown: nameAt(mix) } : { x: value()[0], y: value()[1] };
-      if (W) for (let i = 1; i < W.at.length; i++) { const q = wheelDir(W, i), near = clamp(1 - Math.min(Math.abs(i - mix.a - mix.u), Math.abs(i - mix.a - mix.u + mix.n), Math.abs(i - mix.a - mix.u - mix.n))) * mix.k;   // where each setting lies
+      if (W && body) for (let i = 1; i < W.at.length; i++) { const q = wheelDir(W, i), near = clamp(1 - Math.min(Math.abs(i - mix.a - mix.u), Math.abs(i - mix.a - mix.u + mix.n), Math.abs(i - mix.a - mix.u - mix.n))) * mix.k;   // where each setting lies
         g.beginPath(); g.arc(C + q[0] * (R - 3.5), C - q[1] * (R - 3.5), 1.6 + 1.6 * near, 0, 2 * Math.PI); g.fillStyle = near > 0.5 ? "#ff8a3c" : `rgba(255,255,255,${(0.55 + 0.45 * near).toFixed(2)})`; g.fill(); }
       /* the window: seen at the angle the face is turned to */
       const wx = C + n[0] * Math.cos(AL) * R, wy = C - n[1] * Math.cos(AL) * R, rw = R * Math.sin(AL) * (W ? 1.12 : 1.25), phi = Math.atan2(-v[1], v[0]);
       if (nz > 0.015) {                                                                                             // round the back of the ball the window is out of sight
       g.save(); g.beginPath(); g.arc(C, C, R, 0, 2 * Math.PI); g.clip(); g.translate(wx, wy); g.rotate(phi); g.scale(nz, 1); g.rotate(-phi);
-      g.save(); g.beginPath(); g.arc(0, 0, rw, 0, 2 * Math.PI); g.clip(); o.window(g, rw, time == null ? REST : time, info); g.restore();
-      g.beginPath(); g.arc(0, 0, rw, 0, 2 * Math.PI); g.lineWidth = 2; g.strokeStyle = "#f6efe4"; g.stroke(); g.restore(); }
-      g.beginPath(); g.arc(C, C, R - 5, rad(200), rad(250)); g.lineWidth = 2.5; g.lineCap = "round"; g.strokeStyle = "rgba(255,255,255,.75)"; g.stroke();   // the gloss stays with the light, not the ball
-      g.beginPath(); g.arc(C, C, R - 0.5, 0, 2 * Math.PI); g.lineWidth = 1.5; g.strokeStyle = "rgba(255,255,255,.6)"; g.stroke();
-      const val = value(), txt = W ? (mix.k < 0.02 ? W.at[0].name : `${W.at[info.shown || mix.a].name} ${Math.round(mix.k * 100)}%`) : (o.text ? o.text(val) : `weather ${Math.round(val[0] * 100)}%, matter ${Math.round(val[1] * 100)}%`);
-      el.setAttribute("aria-valuetext", txt); el.setAttribute("aria-valuenow", String(Math.round((W ? mix.k : val[0]) * 100)));
-      if (GOO) gooPaint();
-      if (o.onDraw) o.onDraw();
+      if (pic) { g.save(); g.beginPath(); g.arc(0, 0, part ? rw - 0.5 : rw, 0, 2 * Math.PI); g.clip(); o.window(g, rw, time == null ? REST : time, info); g.restore(); }
+      if (body) { g.beginPath(); g.arc(0, 0, rw, 0, 2 * Math.PI); g.lineWidth = 2; g.strokeStyle = "#f6efe4"; g.stroke(); } g.restore(); }
+      if (body) { g.beginPath(); g.arc(C, C, R - 5, rad(200), rad(250)); g.lineWidth = 2.5; g.lineCap = "round"; g.strokeStyle = "rgba(255,255,255,.75)"; g.stroke();   // the gloss stays with the light, not the ball
+      g.beginPath(); g.arc(C, C, R - 0.5, 0, 2 * Math.PI); g.lineWidth = 1.5; g.strokeStyle = "rgba(255,255,255,.6)"; g.stroke(); }
+      return { val: value(), mix, info };
     }
     /* The goo (Behnam, 18 Dec 2026: "a 'gooey' knob so it deforms and stretches when pulled in a direction deforming in the
        style of the direction pulled, maintaining the direction its pointing toward but returning back to its sphere shape using
@@ -259,7 +280,9 @@
        slowly, reach says how much of the ball goes with the hand, squish how thin the drawn part gets, ripple how it wobbles. */
     const A = GOO ? document.createElement("canvas") : null, hc = GOO ? cv.getContext("2d") : null, goo = { x: 0, y: 0, vx: 0, vy: 0, px: 0, py: 0, hand: null, tau: 0.3, raf: 0, acc: 0, last: 0 };
     if (A) A.width = A.height = SIZE * dpr;
-    function gooPaint() { const N = SIZE * dpr, S = cv.width, h = hc; h.setTransform(1, 0, 0, 1, 0, 0); h.clearRect(0, 0, S, S);
+    const hg = GOO ? gcv.getContext("2d") : null, hw = GOO ? wcv.getContext("2d") : null;
+    function gooPaint() { gooOne(bc, hc); gooOne(gb, hg); gooOne(wb, hw); }
+    function gooOne(bc, h) { const N = SIZE * dpr, S = cv.width; h.setTransform(1, 0, 0, 1, 0, 0); h.clearRect(0, 0, S, S);
       const L = Math.hypot(goo.x, goo.y); if (L < 0.4) { h.drawImage(bc, (S - N) / 2, (S - N) / 2); return; }
       const T = GOO(), a = Math.atan2(goo.y, goo.x), ag = A.getContext("2d"); ag.setTransform(1, 0, 0, 1, 0, 0); ag.clearRect(0, 0, N, N); ag.translate(N / 2, N / 2); ag.rotate(-a); ag.drawImage(bc, -N / 2, -N / 2);   // the pull lies along x
       const p = lerp(4.2, 1.3, clamp((T.reach - 0.03) / 0.32)), q = lerp(0.12, 0.75, clamp(T.squish / 0.35)), Ld = L * dpr, sp = Math.hypot(goo.vx, goo.vy);
@@ -334,85 +357,63 @@
     el.addEventListener("pointerenter", () => { hot = true; wake(); }); el.addEventListener("pointerleave", () => { hot = false; });
     el.addEventListener("focus", () => { hot = true; wake(); }); el.addEventListener("blur", () => { hot = false; });
     draw();
-    return { node: el, canvas: cv, pad: PAD, get goo() { return { x: goo.x, y: goo.y, held: !!goo.hand, live: !!goo.raf }; }, pull(x, y) { gooPull(x, y); }, free() { gooFree(); }, polar: !!W, get value() { return value(); }, get shown() { return shown; }, get mix() { return W ? wheelMix(W, d) : null; }, get rolling() { return !!roll; }, get facing() { return facing; }, roll(vx, vy) { rollOn([vx, vy]); },
+    return { node: el, canvas: cv, glass: gcv, win: wcv, pad: PAD, get goo() { return { x: goo.x, y: goo.y, held: !!goo.hand, live: !!goo.raf }; }, pull(x, y) { gooPull(x, y); }, free() { gooFree(); }, polar: !!W, get value() { return value(); }, get shown() { return shown; }, get mix() { return W ? wheelMix(W, d) : null; }, get rolling() { return !!roll; }, get facing() { return facing; }, roll(vx, vy) { rollOn([vx, vy]); },
       set(a, b) { stopRoll(); d = W ? unit([a, b]) : toDisc(clamp(a) * 2 - 1, clamp(b) * 2 - 1); draw(); }, redraw(t) { draw(t); } };
   }
 
-  /* ---------- the play mark: where the words sit, in the words' ink, drawn into the words' own pass so the field makes it
-     as it makes the letters; it moves by the look's own after-motion. One mark a kind of face (Behnam, 17 Dec 2026: "a
-     different one for each font", after his two sheets of play buttons): gothic (an illuminated roundel), serif (a ring with
-     four cardinal serifs and a serifed triangle), pixel (8-bit steps), seal (a wax seal, the triangle cut out of it) */
+  /* ---------- one play mark for every play knob (Behnam, 18 Dec 2026, 4:18 PM: "have all instances of the play button be the new
+     knob version, retire the various stylized versions"): a plain triangle with rounded corners, drawn at the origin, radius r */
+  function playMark(g, r, ink) { g.save(); g.fillStyle = g.strokeStyle = ink || "#fff8ec"; g.lineJoin = "round"; g.lineWidth = r * 0.16;
+    g.beginPath(); g.moveTo(-r * 0.3, -r * 0.44); g.lineTo(r * 0.5, 0); g.lineTo(-r * 0.3, r * 0.44); g.closePath(); g.fill(); g.stroke(); g.restore(); }
+
+  /* ---------- an eye, for the knob that opens the controls (same day: "have the inner gradient look like an eye that, when the
+     cursor gets close will look toward the cursor ... when you hover over the eye knob it blinks and is replaced with the word
+     \"style\""). Drawn at the origin in a window of radius r: the sky's own colours for the lids, an opening between them
+     (open 0..1), and in it the eye (flat: a white, an iris in one of the sky's colours, the pupil, a glint), its iris off centre by
+     (lx, ly), -1..1; or, with o.word, the word in its stead. The lids' edges are drawn last, so a shut eye is a line. */
+  const mixHex = (a, b, u) => "#" + [1, 3, 5].map((i) => Math.round(lerp(parseInt(a.slice(i, i + 2), 16), parseInt(b.slice(i, i + 2), 16), u)).toString(16).padStart(2, "0")).join("");
+  function eye(g, r, o) {
+    const open = clamp(o.open == null ? 1 : o.open), wide = o.word ? 0.8 : 0.58, aw = r * 0.96, ah = r * wide * open;
+    const lens = (h) => { g.beginPath(); g.moveTo(-aw, 0); g.quadraticCurveTo(0, -2 * h, aw, 0); g.quadraticCurveTo(0, 2 * h, -aw, 0); g.closePath(); };
+    const lid = g.createLinearGradient(0, -r, 0, r); lid.addColorStop(0, SKY[0]); lid.addColorStop(1, SKY[1]); g.fillStyle = lid; g.fillRect(-r, -r, 2 * r, 2 * r);   // the lids: the sky's upper colours,
+    g.fillStyle = "rgba(14,8,24,.3)"; g.fillRect(-r, -r, 2 * r, 2 * r);                                                                                     // a shade deeper
+    if (ah > 0.4) { g.save(); lens(ah); g.clip();
+      if (o.word) { sky(g, -r, -r, 2 * r, 2 * r); if (o.drawWord) o.drawWord(g, r); }
+      else { const ix = (o.lx || 0) * r * 0.3, iy = -(o.ly || 0) * r * 0.22, ri = r * 0.46;
+        /* flat shapes, as a drawn eye has (Behnam, 18 Dec 2026, 4:44 PM: "slightly less... lifelike? A little bit more in a simplified,
+           animated style"): one white, one iris colour, a large pupil, one round glint; no gradients, no lid shadow */
+        /* the white is glass, as the knobs are (same day, 5:18 PM: "can the white of the eye actually be the same semi translucent/opaque
+           as the rest of the knobs?"): the lids' colour is taken out of the opening and a thin white laid in */
+        g.globalCompositeOperation = "destination-out"; g.fillStyle = "#000"; g.fillRect(-r, -r, 2 * r, 2 * r); g.globalCompositeOperation = "source-over";
+        g.fillStyle = "rgba(251,244,238,.3)"; g.fillRect(-r, -r, 2 * r, 2 * r);
+        g.fillStyle = mixHex(SKY[1], SKY[2], 0.3); g.beginPath(); g.arc(ix, iy, ri, 0, 2 * Math.PI); g.fill();
+        g.strokeStyle = "#1c1024"; g.lineWidth = Math.max(1.2, r * 0.07); g.stroke();
+        g.fillStyle = "#1c1024"; g.beginPath(); g.arc(ix, iy, ri * (o.pupil || 0.52), 0, 2 * Math.PI); g.fill();
+        g.fillStyle = "#ffffff"; g.beginPath(); g.arc(ix - ri * 0.34, iy - ri * 0.36, ri * 0.2, 0, 2 * Math.PI); g.fill(); }
+      g.restore(); }
+    g.save(); g.lineCap = "round"; g.strokeStyle = "#fff4e4"; const h = Math.max(ah, 0.01);
+    g.lineWidth = Math.max(1.4, r * 0.1); g.lineJoin = "round"; g.beginPath(); g.moveTo(-aw, 0); g.quadraticCurveTo(0, -2 * h, aw, 0); g.quadraticCurveTo(0, 2 * h, -aw, 0); g.closePath(); g.stroke(); g.restore();   // one even line round the eye
+  }
+
+  /* the frame the word "style" once stood in, one per kind of face (serif, pixel, gothic, seal), back for the opening's plates
+     (Behnam, 18 Dec 2026, 5:17 PM: "can you use the border styling of the old \"styles\", just for this opening?"). unit: the
+     measure its strokes follow (else the frame's height); under: a seal is filled with this and outlined, not cut */
   const MARKS = { "Grenze Gotisch": "gothic", "Jacquard 24": "seal", "Pixelify Sans": "pixel", "Doto": "pixel", "Handjet": "pixel", "Workbench": "pixel", "Silkscreen": "pixel", "Press Start 2P": "pixel", "VT323": "pixel" };
   function markKind(fam) { return MARKS[fam] || (/gotisch|fraktur|blackletter|unifraktur/i.test(fam || "") ? "gothic" : /pixel|mono|bit/i.test(fam || "") ? "pixel" : "serif"); }
   function diamond(g, x, y, r) { g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath(); g.fill(); }
-  const MARK = {
-    serif(g, R) {
-      g.lineWidth = R * 0.15; g.beginPath(); g.arc(0, 0, R, 0, 2 * Math.PI); g.stroke();
-      for (let q = 0; q < 4; q++) {                      // the four cardinal serifs: a flared stem and a bar
-        g.save(); g.rotate(q * Math.PI / 2); g.beginPath();
-        g.moveTo(-R * 0.1, -R * 1.04); g.quadraticCurveTo(-R * 0.055, -R * 1.14, -R * 0.055, -R * 1.2); g.lineTo(-R * 0.17, -R * 1.2); g.lineTo(-R * 0.17, -R * 1.27);
-        g.lineTo(R * 0.17, -R * 1.27); g.lineTo(R * 0.17, -R * 1.2); g.lineTo(R * 0.055, -R * 1.2); g.quadraticCurveTo(R * 0.055, -R * 1.14, R * 0.1, -R * 1.04); g.closePath(); g.fill(); g.restore();
-      }
-      const x0 = -R * 0.3, x1 = R * 0.5, h = R * 0.47, t = R * 0.055;
-      g.beginPath(); g.moveTo(x0, -h); g.quadraticCurveTo(x0 + (x1 - x0) * 0.5, -h * 0.42, x1, -t * 1.2); g.lineTo(x1, t * 1.2); g.quadraticCurveTo(x0 + (x1 - x0) * 0.5, h * 0.42, x0, h); g.closePath(); g.fill();
-      g.fillRect(x0 - R * 0.13, -h - t, R * 0.3, t * 1.6); g.fillRect(x0 - R * 0.13, h - t * 0.6, R * 0.3, t * 1.6);      // the stem's serifs
-      g.fillRect(x1 - t * 0.2, -R * 0.11, t * 1.3, R * 0.22);                                                              // the tip's
-    },
-    pixel(g, R) {
-      const N = 23, c = 2 * R * 1.08 / N, at = (i) => (i - N / 2) * c;
-      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-        const x = i - (N - 1) / 2, y = j - (N - 1) / 2, d = Math.hypot(x, y);
-        const ring = d >= 9.1 && d <= 11.05, tri = x >= -3 && x <= 5 && Math.abs(y) <= Math.floor((5 - x) * 0.62 + 0.5);
-        if (ring || tri) g.fillRect(at(i) - 0.5, at(j) - 0.5, c + 1, c + 1);
-      }
-    },
-    gothic(g, R) {
-      g.lineWidth = R * 0.055; g.beginPath(); g.arc(0, 0, R * 1.06, 0, 2 * Math.PI); g.stroke();
-      g.lineWidth = R * 0.08; g.beginPath(); g.arc(0, 0, R * 0.78, 0, 2 * Math.PI); g.stroke();
-      for (let q = 0; q < 16; q++) {                     // the border between the rings: quatrefoils and beads in turn
-        const a = q * Math.PI / 8, x = Math.cos(a) * R * 0.92, y = Math.sin(a) * R * 0.92;
-        if (q % 2) { g.beginPath(); g.arc(x, y, R * 0.045, 0, 2 * Math.PI); g.fill(); }
-        else for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(x + Math.cos(a + k * Math.PI / 2) * R * 0.05, y + Math.sin(a + k * Math.PI / 2) * R * 0.05, R * 0.042, 0, 2 * Math.PI); g.fill(); }
-      }
-      for (let q = 0; q < 4; q++) {                      // the corners of the page: a diamond and two leaves
-        g.save(); g.rotate(Math.PI / 4 + q * Math.PI / 2); diamond(g, 0, -R * 1.27, R * 0.1);
-        for (const sx of [-1, 1]) { g.beginPath(); g.moveTo(sx * R * 0.1, -R * 1.2); g.quadraticCurveTo(sx * R * 0.34, -R * 1.34, sx * R * 0.4, -R * 1.12); g.quadraticCurveTo(sx * R * 0.26, -R * 1.2, sx * R * 0.1, -R * 1.2); g.fill(); }
-        g.restore();
-        g.save(); g.rotate(q * Math.PI / 2); diamond(g, 0, -R * 1.15, R * 0.06); g.restore();
-      }
-      const x0 = -R * 0.3, x1 = R * 0.5, h = R * 0.46;   // the letter: a broad-pen triangle, hollow, a lozenge at its heart
-      g.lineJoin = "miter"; g.miterLimit = 8; g.lineWidth = R * 0.1;
-      g.beginPath(); g.moveTo(x0, -h); g.lineTo(x1, 0); g.lineTo(x0, h); g.closePath(); g.stroke();
-      g.lineWidth = R * 0.045; g.beginPath(); g.moveTo(x0 + R * 0.13, -h * 0.52); g.lineTo(x1 - R * 0.24, 0); g.lineTo(x0 + R * 0.13, h * 0.52); g.closePath(); g.stroke();
-      diamond(g, x0 + R * 0.25, 0, R * 0.07); diamond(g, x0, -h, R * 0.09); diamond(g, x0, h, R * 0.09); diamond(g, x0 - R * 0.02, 0, R * 0.06);
-    },
-    seal(g, R, ink) {
-      const n = Math.ceil(R * 2.7), c = sealC && sealC.width === n ? sealC : (sealC = Object.assign(document.createElement("canvas"), { width: n, height: n })), b = c.getContext("2d");
-      b.setTransform(1, 0, 0, 1, 0, 0); b.globalCompositeOperation = "source-over"; b.clearRect(0, 0, n, n); b.translate(n / 2, n / 2); b.fillStyle = b.strokeStyle = ink; b.lineCap = b.lineJoin = "round";
-      b.beginPath();                                     // the wax: a round that ran unevenly
-      for (let q = 0; q <= 96; q++) { const a = q / 96 * 2 * Math.PI, r = R * (1.1 + 0.05 * Math.sin(a * 7 + 1) + 0.03 * Math.sin(a * 11 + 2) + 0.02 * Math.sin(a * 3)); b[q ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r); }
-      b.closePath(); b.fill();
-      b.globalCompositeOperation = "destination-out";    // the die: a ring, the triangle, pen flourishes
-      b.lineWidth = R * 0.03; b.beginPath(); b.arc(0, 0, R * 0.86, 0, 2 * Math.PI); b.stroke();
-      const x0 = -R * 0.27, x1 = R * 0.5, h = R * 0.45;
-      b.lineWidth = R * 0.075; b.beginPath(); b.moveTo(x0, -h); b.quadraticCurveTo(x0 + R * 0.5, -h * 0.5, x1, 0); b.quadraticCurveTo(x0 + R * 0.5, h * 0.5, x0, h); b.quadraticCurveTo(x0 - R * 0.05, 0, x0, -h); b.stroke();
-      b.lineWidth = R * 0.028;
-      for (const [sx, sy] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
-        b.beginPath(); for (let q = 0; q <= 40; q++) { const u = q / 40, a = u * 3.6 * Math.PI, r = R * (0.17 - 0.14 * u), x = sx * (R * 0.47 + Math.cos(a) * r * 0.9 - R * (sx > 0 ? 0.12 : 0)), y = sy * (R * 0.52 + Math.sin(a) * r); b[q ? "lineTo" : "moveTo"](x, y); } b.stroke();
-      }
-      g.drawImage(c, -n / 2, -n / 2);
-    },
-  };
-  let sealC = null;
-  function mark(g, scene, time) {
-    const P = scene.P, S = scene.S || scene.H * 0.08, cx = scene.W / 2, cy = scene.H * (P.position == null ? 0.5 : +P.position), live = P.after === "live" ? 1 : 0;
-    const R = S * 1.15, k = 1 + 0.04 * Math.sin(time * 2.2) + 0.06 * (+P.ripple || 0) * live * Math.max(0, Math.sin(time * 5));
-    const dy = Math.sin(time * 1.6) * S * (0.05 + 0.22 * (+P.sway || 0) * live) + Math.sin(time * 31) * S * 0.03 * (+P.shimmer || 0) * live;
-    const pal = scene.pal || {}, glow = (+P.glow || 0) * live * (0.5 + 0.5 * Math.sin(time * 2.6)), ink = glow > 0.5 && pal.accent ? pal.accent : pal.ink || "#f6efe4";
-    g.save(); g.translate(cx, cy + dy); g.scale(k, k); g.globalAlpha = P.after === "breathe" ? 0.75 + 0.25 * Math.sin(time * 2.4) : 1;
-    g.fillStyle = g.strokeStyle = ink; g.lineJoin = "round";
-    MARK[markKind(P.font)](g, R, ink);
-    g.restore();
+  function frame(g, kind, x, y, w, h, ink, unit, under) {
+    g.save(); g.fillStyle = g.strokeStyle = ink; g.lineJoin = "miter"; const u = unit || h; let cut = false;
+    if (kind === "pixel") { const c0 = Math.max(1, u * 0.1), nx = Math.max(6, Math.round(w / c0)), ny = Math.max(4, Math.round(h / c0)), cx = w / nx, cy = h / ny, px = (i, j) => g.fillRect(x + i * cx - 0.3, y + j * cy - 0.3, cx + 0.6, cy + 0.6);
+      for (let i = 1; i < nx - 1; i++) { px(i, 0); px(i, ny - 1); } for (let j = 1; j < ny - 1; j++) { px(0, j); px(nx - 1, j); } }
+    else if (kind === "gothic") { g.lineWidth = u * 0.06; g.strokeRect(x, y, w, h); g.lineWidth = u * 0.028; const d = u * 0.13; g.strokeRect(x + d, y + d, w - 2 * d, h - 2 * d);
+      for (const [a, b] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) diamond(g, a, b, u * 0.13); for (const [a, b] of [[x + w / 2, y], [x + w / 2, y + h], [x, y + h / 2], [x + w, y + h / 2]]) diamond(g, a, b, u * 0.075); }
+    else if (kind === "seal") { g.beginPath(); const n = 72, per = 2 * (w + h);
+      for (let q = 0; q <= n; q++) { let d = q / n * per, px, py; if (d < w) { px = x + d; py = y; } else if (d < w + h) { px = x + w; py = y + d - w; } else if (d < 2 * w + h) { px = x + w - (d - w - h); py = y + h; } else { px = x; py = y + h - (d - 2 * w - h); }
+        const o = u * (0.07 + 0.05 * Math.sin(q * 1.9 + 1) + 0.03 * Math.sin(q * 0.7)), ax = px - (x + w / 2), ay = py - (y + h / 2), l = Math.hypot(ax, ay) || 1; g[q ? "lineTo" : "moveTo"](px + ax / l * o, py + ay / l * o); }
+      g.closePath(); if (under) { g.fillStyle = under; g.fill(); g.lineWidth = u * 0.055; g.stroke(); } else { g.fill(); cut = true; } }
+    else { g.lineWidth = u * 0.055; g.strokeRect(x, y, w, h); const b = u * 0.2, t = u * 0.075;
+      for (const sx of [0, 1]) for (const sy of [0, 1]) g.fillRect(x + sx * w - b, y + sy * h - t / 2, 2 * b, t); }
+    g.restore(); return cut;
   }
 
   /* ---------- overlays: drawn over the finished frame, in the canvas's own pixels */
@@ -451,7 +452,8 @@
     const SIZE = o.size || 108, C = SIZE / 2, R = C - 5, dpr = Math.min(2, root.devicePixelRatio || 1), N = o.items.length;
     const still = root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const el = document.createElement("div"); el.className = "pball pdie"; el.tabIndex = 0; el.setAttribute("role", "spinbutton"); el.setAttribute("aria-label", o.label || "face"); el.style.width = el.style.height = SIZE + "px";
-    const cv = document.createElement("canvas"); cv.width = cv.height = SIZE * dpr; const g = cv.getContext("2d"); g.scale(dpr, dpr); el.append(cv); host.append(el);
+    const cv = document.createElement("canvas"); cv.width = cv.height = SIZE * dpr; const g0 = cv.getContext("2d"); g0.scale(dpr, dpr); el.append(cv); host.append(el); let g = g0;
+    const gb = document.createElement("canvas"), wb = document.createElement("canvas"); gb.width = gb.height = wb.width = wb.height = SIZE * dpr; const g1 = gb.getContext("2d"), g2 = wb.getContext("2d"); g1.scale(dpr, dpr); g2.scale(dpr, dpr);   // the glass apart from the front side's picture, as the balls have them
     const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     const nrm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
     const mv = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
@@ -466,20 +468,21 @@
     F.sort((p, q) => (q.n[1] - p.n[1]) || (Math.atan2(p.n[0], p.n[2]) - Math.atan2(q.n[0], q.n[2])));          // from the top round and down, so a step goes to a side close by
     const faceOf = (i) => { for (let k = 0; k < F.length; k++) if (k % N === i) return k; return 0; }, square = (k) => [...F[k].r, ...F[k].u, ...F[k].n];   // the turn that sets side k square to the eye, upright
     let M = square(faceOf(o.index || 0)), target = M.slice(), want = faceOf(o.index || 0), w = [0, 0, 0], drag = null, anim = 0, last = (o.index || 0), front = want;
-    function draw() {
+    function draw() { for (let part = 0; part < 3; part++) { g = part === 1 ? g1 : part === 2 ? g2 : g0; paint(part); } g = g0; el.setAttribute("aria-valuetext", o.items[front % N]); if (o.onDraw) o.onDraw(); }
+    function paint(part) { const pic = part !== 1, body = part !== 2;
       g.clearRect(0, 0, SIZE, SIZE); const P = V.map((v) => mv(M, v)), X = (p) => C + p[0] * R, Y = (p) => C - p[1] * R, fs = F.map((f, k) => ({ k, n: mv(M, f.n) })).sort((a, b) => a.n[2] - b.n[2]);
       front = fs[fs.length - 1].k; g.lineJoin = "round";
       const path = (f) => { g.beginPath(); g.moveTo(X(P[f.v[0]]), Y(P[f.v[0]])); g.lineTo(X(P[f.v[1]]), Y(P[f.v[1]])); g.lineTo(X(P[f.v[2]]), Y(P[f.v[2]])); g.closePath(); };
       for (const q of fs) { const f = F[q.k], z = q.n[2];
-        if (z <= 0) { path(f); g.strokeStyle = "rgba(255,255,255,.22)"; g.lineWidth = 0.8; g.stroke(); continue; }                         // the far sides, seen through the glass
-        const lit = Math.max(0, q.n[0] * -0.42 + q.n[1] * 0.5 + z * 0.76); path(f);
-        if (q.k === front && z > 0.9) { g.save(); g.clip(); g.globalAlpha = 0.92; sky(g, 0, 0, SIZE, SIZE); g.restore(); path(f); g.strokeStyle = "#f6efe4"; g.lineWidth = 2; g.stroke(); }
+        if (z <= 0) { if (body) { path(f); g.strokeStyle = "rgba(255,255,255,.22)"; g.lineWidth = 0.8; g.stroke(); } continue; }                         // the far sides, seen through the glass
+        const lit = Math.max(0, q.n[0] * -0.42 + q.n[1] * 0.5 + z * 0.76), fr = q.k === front && z > 0.9; path(f);
+        if (!body && !fr) continue;
+        if (fr) { if (pic) { g.save(); g.clip(); g.globalAlpha = 0.92; sky(g, 0, 0, SIZE, SIZE); g.restore(); } else { g.fillStyle = "rgba(236,228,250,.3)"; g.fill(); } if (body) { path(f); g.strokeStyle = "#f6efe4"; g.lineWidth = 2; g.stroke(); } }
         else { g.fillStyle = `rgba(236,228,250,${(0.16 + 0.34 * lit * lit).toFixed(3)})`; g.fill(); g.strokeStyle = `rgba(255,255,255,${(0.45 + 0.4 * z).toFixed(2)})`; g.lineWidth = 1.3; g.stroke(); }
-        const al = clamp((z - 0.2) / 0.6); if (al <= 0.01) continue;
+        const al = clamp((z - 0.2) / 0.6); if (al <= 0.01 || (fr && !pic)) continue;
         const r3 = mv(M, f.r), u3 = mv(M, f.u), c3 = mv(M, f.cen), fam = o.items[q.k % N];
         g.save(); g.transform(r3[0], -r3[1], -u3[0], u3[1], X(c3), Y(c3)); g.globalAlpha = al * (q.k === front ? 1 : 0.7); g.textAlign = "center"; g.textBaseline = "middle";
         g.font = `${o.weight ? o.weight(fam) : 400} ${Math.round(R * 0.33)}px "${fam}", Georgia, serif`; g.shadowColor = "rgba(0,0,0,.5)"; g.shadowBlur = 3; g.fillStyle = "#fff8ec"; g.fillText("Aa", 0, R * 0.04); g.restore(); }
-      el.setAttribute("aria-valuetext", o.items[front % N]); if (o.onDraw) o.onDraw();
     }
     const tell = () => { const i = front % N; if (i !== last) { last = i; o.onInput(i); } };
     function run() { cancelAnimationFrame(anim); let t0 = performance.now();
@@ -505,29 +508,11 @@
       if (e.key === "Home" || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); go(faceOf(o.home || 0)); return; } if (!m) return; e.preventDefault(); e.stopPropagation(); go(want + m); });
     el.addEventListener("click", (e) => e.stopPropagation());
     draw();
-    return { node: el, canvas: cv, die: true, sides: F.length, get index() { return front % N; }, get turning() { return !!anim; }, get held() { return !!drag; }, spin(wx, wy) { w = [wx, wy, 0]; target = null; run(); },
+    return { node: el, canvas: cv, glass: gb, win: wb, die: true, sides: F.length, get index() { return front % N; }, get turning() { return !!anim; }, get held() { return !!drag; }, spin(wx, wy) { w = [wx, wy, 0]; target = null; run(); },
       set(i) { cancelAnimationFrame(anim); anim = 0; want = faceOf(i); M = square(want); target = M.slice(); last = i; draw(); }, step(n) { go(want + n); }, redraw() { draw(); } };
   }
 
 
-  /* ---------- a border round a word, in the manner of the face's play mark (Behnam, 18 Dec 2026: "a rectangular border matching
-     whatever style is being used for the playback button"): serif (a hairline box with bar serifs at its corners), pixel (steps,
-     the corners cut), gothic (two rules, diamonds at the corners and the middles), seal (a slab of wax; the word is cut out of
-     it, so it answers true) */
-  function frame(g, kind, x, y, w, h, ink) {
-    g.save(); g.fillStyle = g.strokeStyle = ink; g.lineJoin = "miter"; const u = h; let cut = false;
-    if (kind === "pixel") { const c0 = Math.max(1, u * 0.1), nx = Math.max(6, Math.round(w / c0)), ny = Math.max(4, Math.round(h / c0)), cx = w / nx, cy = h / ny, px = (i, j) => g.fillRect(x + i * cx - 0.3, y + j * cy - 0.3, cx + 0.6, cy + 0.6);
-      for (let i = 1; i < nx - 1; i++) { px(i, 0); px(i, ny - 1); } for (let j = 1; j < ny - 1; j++) { px(0, j); px(nx - 1, j); } }
-    else if (kind === "gothic") { g.lineWidth = u * 0.06; g.strokeRect(x, y, w, h); g.lineWidth = u * 0.028; const d = u * 0.13; g.strokeRect(x + d, y + d, w - 2 * d, h - 2 * d);
-      for (const [a, b] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) diamond(g, a, b, u * 0.13); for (const [a, b] of [[x + w / 2, y], [x + w / 2, y + h], [x, y + h / 2], [x + w, y + h / 2]]) diamond(g, a, b, u * 0.075); }
-    else if (kind === "seal") { g.beginPath(); const n = 72, per = 2 * (w + h);
-      for (let q = 0; q <= n; q++) { let d = q / n * per, px, py; if (d < w) { px = x + d; py = y; } else if (d < w + h) { px = x + w; py = y + d - w; } else if (d < 2 * w + h) { px = x + w - (d - w - h); py = y + h; } else { px = x; py = y + h - (d - 2 * w - h); }
-        const o = u * (0.07 + 0.05 * Math.sin(q * 1.9 + 1) + 0.03 * Math.sin(q * 0.7)), ax = px - (x + w / 2), ay = py - (y + h / 2), l = Math.hypot(ax, ay) || 1; g[q ? "lineTo" : "moveTo"](px + ax / l * o, py + ay / l * o); }
-      g.closePath(); g.fill(); cut = true; }
-    else { g.lineWidth = u * 0.055; g.strokeRect(x, y, w, h); const b = u * 0.2, t = u * 0.075;
-      for (const sx of [0, 1]) for (const sy of [0, 1]) g.fillRect(x + sx * w - b, y + sy * h - t / 2, 2 * b, t); }
-    g.restore(); return cut;
-  }
   /* ---------- the pointer as a dandelion clock, a seed let go, and a stalk of grass (18 Dec 2026). Glass like the balls: pale,
      see-through; the page paints them on the field's layer for things */
   function tuft(g, x, y, a, len, sp) { for (let q = -2; q <= 2; q++) { const b = a + q * sp; g.moveTo(x, y); g.lineTo(x + Math.cos(b) * len, y + Math.sin(b) * len); } }
@@ -556,5 +541,5 @@
       g.beginPath(); g.moveTo(bx, by + k * 3); g.quadraticCurveTo(bx + s * h * 0.17, by - h * 0.02, lx, ly); g.quadraticCurveTo(bx + s * h * 0.06, by - h * 0.11, bx, by - k * 3); g.closePath(); g.fill(); g.stroke(); }
     g.restore();
   }
-  root.PieceStyle = { DIALS, WHEELS, TUGS, ENERGY, compose, mark, markKind, fitPx, ball, die, pict, wheelMix, wheelSet, wheelDir, CHOICE, letters, playWord, motionAt, mixMotion, overlay, sky, frame, dandelion, seed, stalk };
+  root.PieceStyle = { DIALS, WHEELS, TUGS, ENERGY, compose, playMark, eye, frame, markKind, fitPx, ball, die, pict, wheelMix, wheelSet, wheelDir, CHOICE, letters, playWord, motionAt, mixMotion, overlay, sky, skySet, skyGet: () => SKY.slice(), dandelion, seed, stalk };
 })(window);
