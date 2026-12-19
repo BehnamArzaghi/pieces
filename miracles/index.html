@@ -381,8 +381,14 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
     if (!DRAG.moved && Math.hypot(e.clientX - DRAG.cx, e.clientY - DRAG.cy) < 6) return;
     if (!DRAG.moved) { DRAG.moved = true; stage.classList.add("moving"); try { stage.setPointerCapture(e.pointerId); } catch (x) {} if (meshOK()) meshGrab(DRAG.p); }
     MESH.ptr = scenePt(e); dirty = true; });
-  function dragEnd() { if (!DRAG) return; if (DRAG.moved) { swallow = true; setTimeout(() => { swallow = false; }, 60); meshRelease(); }
-    DRAG = null; stage.classList.remove("moving"); dirty = true; }
+  /* how far a pull must have gone, at the moment of letting go, to begin the talk (19 Dec 2026: "it shouldn't be a function of how long a hold but how much deformation, how far a stretch, that triggers the beginning"):
+     the knob begins after a short pull, the title's letters after a far one, so a small tug of the letters is still only play. Nothing here reads the clock */
+  const FAR = { knob: 14, title: () => { const r = cv.getBoundingClientRect(); return Math.min(90, 0.18 * Math.min(r.width || 1, r.height || 1)); } };
+  function dragEnd(e) { if (!DRAG) return; const q = DRAG; DRAG = null; stage.classList.remove("moving"); dirty = true; if (!q.moved) return;
+    swallow = true; setTimeout(() => { swallow = false; }, 60);
+    if (e && e.type === "pointerup" && e.pointerId === q.id && stage.classList.contains("closed")) { const dx = e.clientX - q.cx, dy = e.clientY - q.cy, r = cv.getBoundingClientRect();
+      if (Math.hypot(dx, dy) >= FAR.title()) { begin([dx * scene.W / (r.width || 1), dy * scene.H / (r.height || 1)]); return; } }
+    meshRelease(); }
   for (const ev of ["pointerup", "pointercancel"]) window.addEventListener(ev, dragEnd);
   stage.addEventListener("pointermove", (e) => { if (!DRAG && scene) stage.classList.toggle("onwords", !e.target.closest("#style, #styleb, a") && onWords(e)); });
 
@@ -596,7 +602,7 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
      other knobs drop as before"). The knob turns its face toward the hand as a ball does, so the eye moves over the sphere;
      the iris goes the same way inside it. On a phone with the knobs out it sits shut in the corner, a line across it. */
   let eyeBall = null, playBall = null;
-  const EYE = { born: null, c: 1, show: "eye", bl: null, wordAt: 0, gx: 0, gy: 0, open: 1, shut: 0, at: 0, ptr: null, last: "", r: null }, EYE_FORM = 3.6, DZ_T = 2.2, DZ_B = [0.15, 0.48, 1.3];
+  const EYE = { born: null, c: 1, show: "eye", bl: null, wordAt: 0, gx: 0, gy: 0, open: 1, shut: 0, at: 0, ptr: null, last: "", r: null }, EYE_FORM = 45, DZ_T = 2.2, DZ_N = 3, DZ_K = 2, DZ_B = [0.15, 0.48, 1.3];
   function dizzy(dir) { EYE.dz = { t0: performance.now() / 1000, dir, a0: Math.atan2(EYE.gx, EYE.gy), k: 0 }; EYE.spins = (EYE.spins || 0) + 1; }
   function blink(to, dur) { EYE.bl = { t0: performance.now() / 1000, dur: CALM ? 0.01 : dur || 0.3, to }; EYE.n = (EYE.n || 0) + 1; }
   function eyeStep(now) { if (!eyeBall || !scene) return; if (stage.classList.contains("closed")) { EYE.born = null; EYE.show = "eye"; EYE.bl = null; EYE.dz = null; return; }
@@ -609,26 +615,34 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
        slowly return to rest, blinking a few times and taking a quick shake/look side to side, like it's ... regaining its
        bearings"): the iris whirls round the eye, slower and nearer the middle over DZ_T s; then three blinks, a look to one
        side and the other between them, and it is the hand's again */
-    let quickLook = false, whirl = false;
+    /* 19 Dec 2026: "when transitioning between opening and closing the style knobs, on desktop do several full revolutions where
+       the eye looks fully backwards, rotating along the vertical plane, and analogously in the mobile transition several full
+       horizontal revolutions": in place of the whirl the eye rolls as a ball, DZ_N whole turns, fast and then slower: with the
+       knobs' way (down as they drop, back up as they leave; sideways on a phone). Its back is all white. On a phone it shuts
+       only once it has rolled.Same day: "can the eye's spins also compound with the entire knob sphere's spinning as
+       well? so both the eye inside the knob and the [entire] knob itself gets dynamically spun": the glass ball turns the same
+       way, DZ_K whole turns, its window with the eye in it going round the back, while the eye rolls in the window. */
+    let quickLook = false, whirl = false; EYE.turn = null;
     if (EYE.dz) { const D = EYE.dz, u = now - D.t0;
-      if (u < DZ_T) { const q = 1 - u / DZ_T, a = D.a0 + D.dir * 18 * DZ_T / 3 * (1 - q * q * q), m = 0.85 * Math.pow(q, 1.3); EYE.gx = m * Math.sin(a); EYE.gy = m * Math.cos(a); whirl = true; }
+      if (u < DZ_T) { const q = 1 - u / DZ_T; EYE.turn = D.dir * 2 * Math.PI * DZ_N * (1 - q * q); EYE.gx = 0; EYE.gy = 0; whirl = true; }
       else { const w = u - DZ_T; tx = w > 0.7 && w < 0.92 ? -0.75 : w >= 0.92 && w < 1.14 ? 0.75 : 0; ty = 0; quickLook = true;
         if (D.k < DZ_B.length && w > DZ_B[D.k] && !EYE.bl) { blink("eye", 0.2); D.k++; }
         if (w > 1.7 && !EYE.bl) EYE.dz = null; } }
     if (!whirl) { const f = CALM ? 1 : 1 - Math.exp(-dt / (quickLook ? 0.045 : 0.09)); EYE.gx += (tx - EYE.gx) * f; EYE.gy += (ty - EYE.gy) * f; }
     let open = 1; if (EYE.bl) { const u = (now - EYE.bl.t0) / EYE.bl.dur; if (u >= 1) EYE.bl = null; else { open = Math.abs(Math.cos(Math.PI * u)); if (u >= 0.5 && EYE.bl.to && EYE.show !== EYE.bl.to) { EYE.show = EYE.bl.to; if (EYE.show === "word") EYE.wordAt = now; } } }
     if (!EYE.bl && EYE.show === "word" && now - EYE.wordAt > 1.6) blink("eye", 0.3);   // "then blinks again after a second or two": the eye comes back
-    const st = SMALL && styleOn() ? 1 : 0; EYE.shut += (st - EYE.shut) * (CALM ? 1 : 1 - Math.exp(-dt / 0.12)); if (Math.abs(st - EYE.shut) < 0.002) EYE.shut = st;
+    const st = SMALL && styleOn() && !whirl ? 1 : 0; EYE.shut += (st - EYE.shut) * (CALM ? 1 : 1 - Math.exp(-dt / 0.12)); if (Math.abs(st - EYE.shut) < 0.002) EYE.shut = st;
     EYE.open = open * (1 - EYE.shut);
-    const key = [EYE.gx.toFixed(3), EYE.gy.toFixed(3), EYE.open.toFixed(3), EYE.show, EYE.c.toFixed(3)].join();
-    if (key !== EYE.last) { EYE.last = key; const l2 = Math.hypot(EYE.gx, EYE.gy), li = Math.max(Math.abs(EYE.gx), Math.abs(EYE.gy)), k = li ? l2 / li : 0; eyeBall.set(0.5 + 0.5 * EYE.gx * k, 0.5 + 0.5 * EYE.gy * k); dirty = true; } }
-  const eyeWin = (g, r, time, info) => PS.eye(g, r, { open: EYE.open, lx: (info.x - 0.5) * 2, ly: (info.y - 0.5) * 2, word: EYE.show === "word",
+    const key = [EYE.gx.toFixed(3), EYE.gy.toFixed(3), EYE.open.toFixed(3), EYE.show, EYE.c.toFixed(3), EYE.turn == null ? "" : EYE.turn.toFixed(3)].join();
+    if (key !== EYE.last) { EYE.last = key; const l2 = Math.hypot(EYE.gx, EYE.gy), li = Math.max(Math.abs(EYE.gx), Math.abs(EYE.gy)), k = li ? l2 / li : 0; const tb = EYE.turn == null ? null : EYE.turn * DZ_K / DZ_N; EYE.ball = tb; eyeBall.turn(SMALL ? 1 : 0, SMALL ? 0 : -1, tb);   // the knob itself goes round with it, DZ_K whole turns to the eye's DZ_N
+      eyeBall.set(0.5 + 0.5 * EYE.gx * k, 0.5 + 0.5 * EYE.gy * k); dirty = true; } }
+  const eyeWin = (g, r, time, info) => PS.eye(g, r, { open: EYE.open, lx: (info.x - 0.5) * 2, ly: (info.y - 0.5) * 2, word: EYE.show === "word", turn: EYE.turn, side: SMALL,
     drawWord: (q, rr) => PS.letters(q, modeOf(PS.WHEELS.letters.at[0]), "style", 0, 0, fit("style", rr), ST.font, specW(), 1) });
   for (const ev of ["pointermove", "pointerdown"]) window.addEventListener(ev, (e) => { EYE.ptr = { x: e.clientX, y: e.clientY, t: performance.now() / 1000, touch: e.pointerType === "touch", on: true }; }, { passive: true });
   window.addEventListener("pointerup", (e) => { if (EYE.ptr && e.pointerType === "touch") EYE.ptr.t = performance.now() / 1000; }, { passive: true });
   document.documentElement.addEventListener("pointerleave", () => { if (EYE.ptr) EYE.ptr.on = false; });
   /* it forms out of the clouds: the knob comes in through a cloud-like field of values, blob by blob, a little larger at first
-     and in the clouds' colour, and draws in to its own size and colour (EYE_FORM s) */
+     and in the clouds' colour, and draws in to its own size and colour (EYE_FORM s; 19 Dec 2026: "much slower, over about 45 seconds") */
   const FORM = { n: null, w: 0, c: {} };
   function cloudNoise(W, H) { let sd = 11; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647), oct = (n) => { const a = []; for (let i = 0; i < (n + 1) * (n + 1); i++) a.push(rnd()); return a; }, A = oct(4), B = oct(9);
     const at = (a, n, x, y) => { const X = x * n, Y = y * n, i = Math.min(n - 1, Math.floor(X)), j = Math.min(n - 1, Math.floor(Y)), u = X - i, v = Y - j, su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v), q = (ii, jj) => a[jj * (n + 1) + ii]; return (q(i, j) * (1 - su) + q(i + 1, j) * su) * (1 - sv) + (q(i, j + 1) * (1 - su) + q(i + 1, j + 1) * su) * sv; };
@@ -807,13 +821,23 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
   let MOFF = 0;
   const muSync = (hard) => { if (!PIECE.music) return; const want = Math.min(au.currentTime + MOFF, (mu.duration || 1e9) - 0.05); if (hard || Math.abs(mu.currentTime - want) > 0.15) mu.currentTime = Math.max(0, want); };
   const muGo = () => { if (!PIECE.music) return; if (!mu.paused && !mu.ended) MOFF = Math.max(0, mu.currentTime - au.currentTime); else { muSync(true); mu.play().catch(() => {}); } };
-  const play = () => { muGo(); au.play().catch(() => {}); }, toggle = () => (au.paused ? play() : au.pause());
-  if (PIECE.music) { au.addEventListener("pause", () => { if (HELD == null) mu.pause(); }); au.addEventListener("seeked", () => { MOFF = 0; if (!mu.paused && au.paused) mu.pause(); muSync(true); }); au.addEventListener("play", () => { if (mu.paused) muGo(); });
+  /* a phone may refuse to start sound on the release that ends a drag: only some touches count as the listener's own act (19 Dec 2026, on an iPhone: "it burst into seeds but then the title re appeared").
+     So each sound element is started and stopped at once, unheard, on the first touches of the title page (prime), which is what frees it to start later;
+     and if a start is still refused, the hint says so and a tap on the knob, which always counts, begins (TAPGO) */
+  let PRIME = false, FREED = false, TAPGO = false;
+  const refused = (e) => { if (!e || e.name !== "NotAllowedError" || !stage.classList.contains("closed")) return; TAPGO = true; HINT.txt = "(tap me to begin)"; hintNow(); };
+  function prime() { if (FREED || PRIME || !au.paused || !stage.classList.contains("closed") || $("go").disabled) return; PRIME = true;
+    const done = () => { PRIME = false; }, tm = setTimeout(done, 400); au.addEventListener("pause", () => { clearTimeout(tm); done(); }, { once: true });
+    for (const el of PIECE.music ? [au, mu] : [au]) { const pr = el.play(); el.pause(); if (el !== au || !pr || !pr.then) continue;
+      pr.then(() => { FREED = true; }, (e) => { if (e && e.name === "NotAllowedError") { clearTimeout(tm); done(); } else FREED = true; }); } }       // refused: nothing was started, so nothing is waited for
+  for (const ev of ["touchstart", "pointerdown", "touchend", "pointerup", "click", "keydown"]) window.addEventListener(ev, prime, { capture: true, passive: true });
+  const play = () => { muGo(); const pr = au.play(); if (pr && pr.catch) pr.catch(refused); }, toggle = () => (au.paused ? play() : au.pause());
+  if (PIECE.music) { au.addEventListener("pause", () => { if (HELD == null) mu.pause(); }); au.addEventListener("seeked", () => { MOFF = 0; if (!mu.paused && au.paused) mu.pause(); muSync(true); }); au.addEventListener("play", () => { if (!PRIME && mu.paused) muGo(); });
     setInterval(() => { if (!au.paused) muSync(false); }, 2000); }
-  au.addEventListener("play", () => { HELD = null; stage.classList.remove("paused", "closed"); $("open").classList.add("out"); });
+  au.addEventListener("play", () => { if (PRIME) return; FREED = true; TAPGO = false; HELD = null; stage.classList.remove("paused", "closed"); $("open").classList.add("out"); });
   au.addEventListener("seeking", () => { HELD = null; frame.t0 = null; });
-  au.addEventListener("pause", () => { stage.classList.add("paused"); });
-  au.addEventListener("ended", () => { $("gol").textContent = "again"; $("open").classList.remove("out"); stage.classList.add("closed"); EXIT.t0 = null; meshRest(); HINT.t0 = performance.now() / 1000; HINT.taps = 0; HINT.txt = "(spin me to begin)"; if (goBall) goBall.set(0.5, 0.5); styleSet(false, true); });
+  au.addEventListener("pause", () => { if (!PRIME) stage.classList.add("paused"); });
+  au.addEventListener("ended", () => { $("gol").textContent = "again"; $("open").classList.remove("out"); stage.classList.add("closed"); EXIT.t0 = null; meshRest(); HINT.t0 = performance.now() / 1000; HINT.taps = 0; HINT.txt = "(spin me to begin)"; TAPGO = false; if (goBall) goBall.set(0.5, 0.5); styleSet(false, true); });
   au.addEventListener("seeked", () => { dirty = true; });
   const start = () => { if ($("go").disabled) return; if (au.ended) au.currentTime = 0; play(); };
   stage.addEventListener("click", (e) => { if (e.target.closest("#style, #styleb, a")) return; if (swallow) { swallow = false; return; } if (stage.classList.contains("closed")) { if (e.target.closest("#go")) begin([0, 160]); else hintNow(); } else toggle(); });
@@ -966,14 +990,14 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
       if (!gd.moved && Math.hypot(dx, dy) < 8) return; if (!gd.moved) { gd.moved = true; HINT.taps = 0; if (hasSun() && meshOK() && TL.knob) { gd.p0 = [TL.knob[0], TL.knob[1]]; meshGrab(gd.p0, 1.3); } }
       if (gd.p0) { MESH.ptr = [gd.p0[0] + dx * gd.k[0], gd.p0[1] + dy * gd.k[1]]; dirty = true; } });
     gn.addEventListener("pointerup", (e) => { const q = gd; gd = null; if (!q) return; const dx = e.clientX - q.x, dy = e.clientY - q.y;
-      if (!q.moved || Math.hypot(dx, dy) < 14) { if (q.p0) meshRelease(); jiggle(); return; }
+      if (Math.hypot(dx, dy) < FAR.knob) { if (TAPGO) { begin([0, 160]); return; } if (q.p0) meshRelease(); jiggle(); return; }       // by how far, whether or not a move was heard on the way
       begin([dx * q.k[0], dy * q.k[1]]); });
     gn.addEventListener("pointercancel", () => { if (gd && gd.p0) meshRelease(); gd = null; });
     gn.addEventListener("keydown", (e) => { const m = { Enter: [0, 160], " ": [0, 160], ArrowRight: [-160, 0], ArrowLeft: [160, 0], ArrowUp: [0, 160], ArrowDown: [0, -160] }[e.key]; if (!m) return; e.preventDefault(); e.stopPropagation(); begin(m); }); }
   HINT.t0 = performance.now() / 1000; $("gol").textContent = "play"; $("go").disabled = false;
   /* shown only now, whole: the faces are in, the words are laid out and the field has drawn (18 Dec 2026: "ensure the loading page doesn't glitch through multiple formats, but appears/loads intentionally, maybe a slow fade-in, or waiting until fully ready") */
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add("ready")));
-  window.__piece = { tune: TUNE, plates: () => TL.plates || [], vis: VIS, begin, jiggle, titleBoxes: () => TL.boxes || [], hint: HINT, puff: () => PUFF, exit: EXIT, get go() { return goBall; }, get eye() { return eyeBall; }, get play() { return playBall; }, eyeState: EYE, pk: PK, blink, get scene() { return scene; }, get state() { return JSON.parse(JSON.stringify(ST)); }, get fx() { return FX; }, get music() { return music; }, style: PS, waiting: () => au.paused && !stage.classList.contains("closed") && HELD == null, wheels, pad, reset, get faces() { return faces; }, get pull() { return tugBall; }, things: () => BALLS().concat(FLATS()).length, get wave() { return wave; }, tug: TUG, mesh: { get live() { return MESH.live; }, get held() { return MESH.held; }, get far() { let f = 0; for (let i = 0; i < (MESH.x || []).length; i++) f = Math.max(f, Math.hypot(MESH.x[i] - MESH.ox[i], MESH.y[i] - MESH.oy[i])); return f; }, at: (x, y) => { if (!meshOK()) return [0, 0]; const i = meshNear([x, y]); return [MESH.x[i] - MESH.ox[i], MESH.y[i] - MESH.oy[i]]; }, get inside() { for (let i = 0; i < (MESH.x || []).length; i++) if (MESH.x[i] < -0.01 || MESH.y[i] < -0.01 || MESH.x[i] > MESH.W + 0.01 || MESH.y[i] > MESH.H + 0.01) return false; return true; } }, get held() { return HELD; }, wordsBox, get captions() { return captions; }, recT, piece: PIECE, title: () => titleLay(), dnd: DND, grass: GR, wave2: WAVE, waveNow, get moff() { return MOFF; }, seek: SEEK, knobs: KA, flip: LBA, styleOn, lift, dnc: DNC, dial: (x, y) => { pad.set(x, y); ST.dials.weather = x; ST.dials.matter = y; apply(); }, frameErr: () => frame.err || "" };
+  window.__piece = { tune: TUNE, plates: () => TL.plates || [], vis: VIS, begin, jiggle, titleBoxes: () => TL.boxes || [], hint: HINT, puff: () => PUFF, exit: EXIT, get sound() { return { freed: FREED, prime: PRIME, tapgo: TAPGO }; }, get go() { return goBall; }, get eye() { return eyeBall; }, get play() { return playBall; }, eyeState: EYE, pk: PK, blink, get scene() { return scene; }, get state() { return JSON.parse(JSON.stringify(ST)); }, get fx() { return FX; }, get music() { return music; }, style: PS, waiting: () => au.paused && !stage.classList.contains("closed") && HELD == null, wheels, pad, reset, get faces() { return faces; }, get pull() { return tugBall; }, things: () => BALLS().concat(FLATS()).length, get wave() { return wave; }, tug: TUG, mesh: { get live() { return MESH.live; }, get held() { return MESH.held; }, get far() { let f = 0; for (let i = 0; i < (MESH.x || []).length; i++) f = Math.max(f, Math.hypot(MESH.x[i] - MESH.ox[i], MESH.y[i] - MESH.oy[i])); return f; }, at: (x, y) => { if (!meshOK()) return [0, 0]; const i = meshNear([x, y]); return [MESH.x[i] - MESH.ox[i], MESH.y[i] - MESH.oy[i]]; }, get inside() { for (let i = 0; i < (MESH.x || []).length; i++) if (MESH.x[i] < -0.01 || MESH.y[i] < -0.01 || MESH.x[i] > MESH.W + 0.01 || MESH.y[i] > MESH.H + 0.01) return false; return true; } }, get held() { return HELD; }, wordsBox, get captions() { return captions; }, recT, piece: PIECE, title: () => titleLay(), dnd: DND, grass: GR, wave2: WAVE, waveNow, get moff() { return MOFF; }, seek: SEEK, knobs: KA, flip: LBA, styleOn, lift, dnc: DNC, dial: (x, y) => { pad.set(x, y); ST.dials.weather = x; ST.dials.matter = y; apply(); }, frameErr: () => frame.err || "" };
 })();
 </script>
 </body>
