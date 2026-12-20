@@ -22,13 +22,19 @@ for (const k of ["localStorage", "sessionStorage"]) try { Object.defineProperty(
 <script>/* the piece keeps its own dark chrome whatever style the app has on this device; nothing is stored */
 document.documentElement.setAttribute("data-theme", "night"); document.documentElement.setAttribute("data-idiom", "game");</script>
 <link rel="stylesheet" href="arzaghi.css">
+<script src="journey.js"></script>
+<script>
+window.liveSky = new URLSearchParams(location.search).get("sky") === "1" && !location.hash;
+if (window.liveSky) document.documentElement.classList.add("skyStage","panning");
+</script>
 <script>/* arriving from the sky's dive (20 Dec 2026, Behnam: zooming into a star "pulls you right into it, and then there you are"; then "more of a
    falling/panning the camera down slowly from the sky into the sunset"): the sky's camera falls until the colour at the top of this
    page's dusk fills the screen, and adds #sky=crossfade ms,fall (screen heights x100),fall ms to the address. The page takes over
    with a cross-fade (a cross-document view transition) from that colour, and the picture comes up from below as the fall goes on.
    The address is put back as it was at once. Any other arrival is unchanged */
-(function () { const m = /^#sky(?:=([\d.]+),([\d.]+),([\d.]+))?$/.exec(location.hash); if (!m) return;
+(function () { const m = /^#sky(?:=([\d.]+),([\d.]+),([\d.]+))?(?:;(.*))?$/.exec(location.hash); if (!m) return;
   const r = document.documentElement, st = r.style; r.classList.add("arrive");
+  window.SKYFROM = { state: m[4] || "" };       // the sky's state as the dive left it, for the way back (the rise, below)
   if (m[1]) { st.setProperty("--vt", m[1] + "ms"); st.setProperty("--af", m[2] + "vh"); st.setProperty("--at", m[3] + "ms"); }
   try { history.replaceState(history.state, "", location.pathname + location.search); } catch (e) {} })();
 addEventListener("pagereveal", (e) => { if (e.viewTransition && !document.documentElement.classList.contains("arrive")) e.viewTransition.skipTransition(); });</script>
@@ -146,11 +152,27 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
 /* the bank of the leap's values (20 Dec 2026, his standing rule: a slider wherever a look could go more than one way); not on the public page */
 @view-transition { navigation: auto; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--vt, 450ms); }
-html.arrive body::before { content: ""; position: fixed; inset: 0; pointer-events: none; background: #585c96; transition: opacity calc(var(--at, 2900ms) * 1.2) ease calc(var(--at, 2900ms) * .4); }
-html.arrive body.ready::before { opacity: 0; }
-html.arrive #pc { transform: translateY(var(--af, 70vh)); transition: opacity 500ms ease, transform var(--at, 2900ms) cubic-bezier(.25,.6,.3,1); }
-html.arrive body.ready #pc { transform: none; }
+html.arrive body::before { content: ""; position: fixed; inset: 0; pointer-events: none; background: var(--mz, #585c96); transition: opacity calc(var(--at, 2900ms) * 1.2) ease calc(var(--at, 2900ms) * .5); }
+html.arrive.go body.ready::before { opacity: 0; }
+html.arrive #pc, html.skyStage #pc { transition: none; }
+html.skyStage body { background: #0b1230; }
+html.skyStage #tosky { transition-delay: 0s; }
+html.skyStage.panning #pc { pointer-events: none; }
+#star { position: fixed; left: 50%; top: 51%; transform: translate(-50%,-50%); z-index: 46; width: min(96vw, 35rem); padding: 42px 0; border: none; background: transparent; color: #f6f1ef; cursor: pointer; font: 400 clamp(20px,3.2vw,36px) "Grenze Gotisch",Georgia,serif; text-shadow: 0 0 12px #adc0ff; }
+#star:disabled { pointer-events: none; }
+#star i { display: block; font: normal 32px Georgia; margin-bottom: 6px; text-shadow: 0 0 6px white, 0 0 22px #bdcbff, 0 0 55px #abbcff; }
+#star i::after { content: ""; display:block; height:1px; background:linear-gradient(90deg,transparent,#b9d4ff,transparent); width:42%; margin:-18px auto 22px; }
+/* round 16c: while the camera falls through the piece's own sky, only the picture shows; the rest comes in as it lands */
+html.panning :is(#open, #styleb, #style, #msg, #tosky, #leapbank, #pkh) { opacity: 0 !important; pointer-events: none !important; }
+html.arrive :is(#open, #styleb, #style, #msg) { transition: opacity 900ms ease; }
 @media (prefers-reduced-motion: reduce) { html.arrive #pc { transform: none; } }
+/* the way back up to the sky (20 Dec 2026): a small mark at the top; while leaving, the controls go and the sky's band is painted above the picture */
+#tosky { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 45; background: none; border: 0; padding: 6px 12px; color: rgba(246,239,228,.62); font: 12px/1 ui-serif, Georgia, serif; letter-spacing: .14em; cursor: pointer; opacity: 0; transition: opacity 1.2s ease, color .3s ease; }
+body.ready #tosky { opacity: 1; transition-delay: 2.5s; } #tosky:hover, #tosky:focus-visible { color: #fff6d8; }
+#tosky span { display: block; font-size: 15px; margin-bottom: 1px; }
+#riseband { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 40; pointer-events: none; }
+body.leaving #tosky, body.leaving #styleb, body.leaving #style, body.leaving #leapbank, body.leaving #pkh, body.leaving #open { opacity: 0 !important; pointer-events: none !important; transition: opacity .5s ease !important; }
+body.leaving #pc { transition: none !important; }
 #leapbank { position: fixed; left: 10px; bottom: 10px; z-index: 50; font: 11px/1.3 ui-monospace, Menlo, monospace; color: #f6efe4; }
 #leapbank > button, #leapbank .lbrow button { background: rgba(20,14,24,.72); color: inherit; border: 1px solid rgba(246,239,228,.45); border-radius: 4px; padding: 3px 8px; font: inherit; cursor: pointer; }
 #leapbank .lbin { display: none; margin-bottom: 6px; padding: 8px 10px; background: rgba(20,14,24,.82); border: 1px solid rgba(246,239,228,.3); border-radius: 6px; width: 230px; }
@@ -184,6 +206,26 @@ html.arrive body.ready #pc { transform: none; }
 <script>window.VC_FONT_URL = (p) => "fonts/" + p.split("/").pop();   /* glyphs.js reads the piece's own font files */</script>
 <script src="glyphs.js"></script>
 <script src="sunset.js"></script>
+<script>/* round 16c: arriving from the sky, the fall goes on in this picture's own sky (SUN.view), then lands on the meadow */
+(function () { const r = document.documentElement; if (!r.classList.contains("arrive") || !window.SUN || !SUN.view) return;
+  const st = (window.SKYFROM && SKYFROM.state) || "", mz = (/(?:^|[;&,])dz=([0-9a-f]{6})/i.exec(st) || [])[1] || "585c96";
+  const af = parseFloat(getComputedStyle(r).getPropertyValue("--af")) || 0, at = parseFloat(getComputedStyle(r).getPropertyValue("--at")) || 2300;
+  r.style.setProperty("--mz", "#" + mz); SUN.top(mz);
+  const V0 = 900 * af / 100; if (V0 <= 1 || matchMedia("(prefers-reduced-motion: reduce)").matches) { r.classList.add("go"); return; }
+  SUN.view(V0); r.classList.add("panning");
+  // Legacy links enter the same clock partway through its travel. Start
+  // immediately at cruising speed and use the viewer paint loop to settle.
+  const start = () => {
+    r.classList.add("go");
+    const j = sceneJourney({
+      duration: Math.max(1400, Math.min(3800, at * 1.45)),
+      paint(distance) { SUN.view(2 * V0 * (1 - distance)); },
+      settled() { r.classList.remove("panning"); window.arrivalClock = null; }
+    });
+    j.seek(.5); j.to(1); window.arrivalClock = j;
+  };
+  if (document.prerendering) document.addEventListener("prerenderingchange", start, { once: true }); else start();
+  window.__arrive = { V0, at, mz }; })();</script>
 <script src="style.js"></script>
 <script>
 "use strict";
@@ -221,7 +263,13 @@ html.arrive body.ready #pc { transform: none; }
   let ST = made(), FX = { trails: 0, print: 0 };
   /* a phone held upright gets the tall picture (9:16), as reels are; turned on its side, or on a computer, the picture as made */
   const phone = window.matchMedia("(pointer: coarse) and (max-width: 820px) and (orientation: portrait)");
-  const aspect = () => (new URLSearchParams(location.search).get("aspect") || (phone.matches ? "9:16" : ""));
+  const aspect = () => {
+    const fixed = new URLSearchParams(location.search).get("aspect");
+    if (fixed || phone.matches || !(window.liveSky || window.SKYFROM)) return fixed || (phone.matches ? "9:16" : "");
+    const ratio = Math.max(.45, Math.min(2.6, innerWidth / innerHeight));
+    VC.ASPECTS.viewport = [Math.round(1080 * ratio), 1080];
+    return "viewport";
+  };
   /* keys the picture reads only while drawing, so a change goes straight onto the scene with no new layout (Behnam, 20 Dec 2026, on
      the letters and motion knobs: "a lag that makes it feel like there's nothing that changes when you're exploring by dragging"):
      the ground's dials, the letters wheel's kind of letter (sunLetters), and every key of the motion wheel (the engine's charState
@@ -280,6 +328,7 @@ html.arrive body.ready #pc { transform: none; }
   const VIS = { f: 1, cx: 0, cy: 0, cover: false };
   function resize() {
     if (!scene) return;
+    if (scene.P.aspect === "viewport" && Math.abs(scene.W / scene.H - Math.max(.45,Math.min(2.6,innerWidth/innerHeight))) > .001) { build(); return; }
     const r = scene.W / scene.H, w = window.innerWidth, h = window.innerHeight; let cw = w, ch = w / r; if (ch > h) { ch = h; cw = h * r; }
     /* an upright phone: the picture fills the whole window, edge to edge, and what does not fit is cut off evenly at the sides
        (or at top and foot); the controls, the title and the grass's scale keep to the part in sight (VIS, --cx, --cy, --top) */
@@ -314,9 +363,20 @@ html.arrive body.ready #pc { transform: none; }
   const recT = () => VC.srcTime(au.currentTime, cuts());       // the sound has its cuts left out: its time is the video's
   const hasSun = () => !!(scene && +scene.P.sun && window.SUN);
   const fxOn = () => FX.trails > 0.01 || FX.print > 0.01;
-  function frame() { barColour(performance.now() / 1000);
+  function frame() {
+    if (window.arrivalClock && document.body.classList.contains("ready")) dirty = arrivalClock.frame(performance.now()) || dirty;
+    if (window.skyJourney && window.__piece && document.body.classList.contains("ready")) {
+      const j = skyJourney.journey;
+      if (j.frame(performance.now())) {
+        // No meadow work while the night layer is fully opaque.
+        if (skyJourney.covered) { requestAnimationFrame(frame); return; }
+        dirty = true;
+      }
+      else if (!j.time) { requestAnimationFrame(frame); return; }
+    }
+    barColour(performance.now() / 1000);
     knobStep(performance.now() / 1000); eyeStep(performance.now() / 1000);
-    if (scene && (!au.paused || dirty || (hasSun() && SUN.due()) || (!hasSun() && !stage.classList.contains("closed")))) {
+    if (scene && (!au.paused || dirty || (window.SUN && SUN.view && SUN.view() > 0) || (hasSun() && SUN.due()) || (!hasSun() && !stage.classList.contains("closed")))) {
       const k = cv.width / scene.W, t = recT(); ctx.setTransform(k, 0, 0, k, 0, 0); let boxes = null;
       { const n = performance.now(), dt = Math.min(0.25, (n - (frame.at || n)) / 1000); frame.at = n; meshStep(dt);
         if (BOX) { const f = BOXS ? 1 - Math.exp(-dt / 0.12) : 1; BOXS = BOXS ? BOXS.map((v, i) => v + (BOX[i] - v) * f) : BOX.slice(); }   // the box the pull works on eases from one caption's shape to the next
@@ -415,9 +475,9 @@ html.arrive body.ready #pc { transform: none; }
      them), as the word "style" is: the field then cuts, pits, inks, lights, floors and sways them exactly as it does the
      letters, and the cursor's wind moves them. The ring round the knob in hand is painted with it. */
   function knobsIn(cnv, g) { if (!scene) return; const r0 = cv.getBoundingClientRect(); if (!r0.width) return; const kx = scene.W / r0.width, ky = scene.H / r0.height, now = performance.now() / 1000, t = recT(), list = [];
-    if (PK.at && !PK.inWords) { g.save(); g.setTransform(cnv.width / scene.W, 0, 0, cnv.height / scene.H, 0, 0); g.globalCompositeOperation = "source-over"; pkGlass(g); g.restore(); }
+    if (PK.at && !PK.inWords) { g.save(); g.setTransform(cnv.width / scene.W, 0, 0, cnv.height / scene.H, 0, (window.__riseDY || 0) * cnv.height / scene.H); g.globalCompositeOperation = "source-over"; pkGlass(g); g.restore(); }
     if (stage.classList.contains("styled")) list.push(...BALLS()); if (goBall && (stage.classList.contains("closed") || exiting(now))) list.push(goBall); if (!list.length) return;
-    g.save(); g.setTransform(cnv.width / scene.W, 0, 0, cnv.height / scene.H, 0, 0); g.globalCompositeOperation = "source-over";
+    g.save(); g.setTransform(cnv.width / scene.W, 0, 0, cnv.height / scene.H, 0, (window.__riseDY || 0) * cnv.height / scene.H); g.globalCompositeOperation = "source-over";
     for (const b of list) { const r = b.node.getBoundingClientRect(); if (!r.width) continue; const pd = (b.pad || 0) * r.width, x = (r.left - r0.left) * kx, y = (r.top - r0.top) * ky, w = r.width * kx, h = r.height * ky;
       g.globalAlpha = b === goBall && exiting(now) ? EXIT.a : 1; paintBall(g, b, x - pd * kx, y - pd * ky, w + 2 * pd * kx, h + 2 * pd * ky, t, { src: b.glass, real: true, key: "_kg" });
       if (b !== goBall && document.activeElement === b.node && b.node.matches(":focus-visible")) { g.globalAlpha = 1; g.beginPath(); g.arc(x + w / 2, y + h / 2, w / 2 + 3 * kx, 0, 2 * Math.PI); g.lineWidth = 2 * kx; g.strokeStyle = "#f6efe4"; g.stroke(); } }
@@ -425,7 +485,7 @@ html.arrive body.ready #pc { transform: none; }
   /* cel letters carry an ink line, drawn on a canvas of its own (the second one the field hands over in a frame): the knobs get
      theirs there, round the rim */
   function knobsInk(cnv, g) { if (!scene || !stage.classList.contains("styled")) return; const r0 = cv.getBoundingClientRect(); if (!r0.width) return; const kx = scene.W / r0.width, ky = scene.H / r0.height;
-    g.save(); g.setTransform(cnv.width / scene.W, 0, 0, cnv.height / scene.H, 0, 0); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.strokeStyle = "#000"; g.lineWidth = 2.2 * kx;
+    g.save(); g.setTransform(cnv.width / scene.W, 0, 0, cnv.height / scene.H, 0, (window.__riseDY || 0) * cnv.height / scene.H); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; g.strokeStyle = "#000"; g.lineWidth = 2.2 * kx;
     for (const b of BALLS()) { if (b.die) continue; const r = b.node.getBoundingClientRect(); if (!r.width) continue; g.beginPath(); g.arc((r.left + r.width / 2 - r0.left) * kx, (r.top + r.height / 2 - r0.top) * ky, (r.width / 2 - 3) * kx, 0, 2 * Math.PI); g.stroke(); }
     g.restore(); }
   /* the windows hold the evening's own sky (18 Dec 2026, 3:32 PM: "have the gradient interior of the knobs not just get darker,
@@ -784,7 +844,7 @@ html.arrive body.ready #pc { transform: none; }
         flip = Math.max(0.03, Math.abs(Math.cos(Math.PI * u))); lift = -Math.sin(Math.PI * u) * 6; dirty = true; } }   // the arc dips into the picture, so the small mark never leaves the top
     const kx = scene.W / r0.width, x = (r.left - r0.left) * kx, y = (r.top - r0.top - lift) * kx, w = r.width * kx, h = r.height * kx;
     EYE.r = { x, y, w, h, flip };
-    g.save(); g.setTransform(cnv.width / scene.W, 0, 0, cnv.height / scene.H, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
+    g.save(); g.setTransform(cnv.width / scene.W, 0, 0, cnv.height / scene.H, 0, (window.__riseDY || 0) * cnv.height / scene.H); g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
     if (flip < 1) { g.translate(x + w / 2, 0); g.scale(flip, 1); g.translate(-(x + w / 2), 0); }
     { const q = padded(eyeBall, x, y, w, h); EYE.r = { x: q[0], y: q[1], w: q[2], h: q[3], flip }; paintBall(g, eyeBall, q[0], q[1], q[2], q[3], recT(), { src: formed(eyeBall.glass, "g"), real: true, key: "_kg" }); }
     if (document.activeElement === $("styleb") && $("styleb").matches(":focus-visible")) { g.beginPath(); g.arc(x + w / 2, y + h / 2, w / 2 + 3 * kx, 0, 2 * Math.PI); g.lineWidth = 2 * kx; g.strokeStyle = "#f6efe4"; g.stroke(); }
@@ -945,7 +1005,8 @@ html.arrive body.ready #pc { transform: none; }
      and if a start is still refused, the hint says so and a tap on the knob, which always counts, begins (TAPGO) */
   let PRIME = false, FREED = false, TAPGO = false;
   const refused = (e) => { if (!e || e.name !== "NotAllowedError" || !stage.classList.contains("closed")) return; TAPGO = true; HINT.txt = "(tap me to begin)"; hintNow(); };
-  function prime() { if (FREED || PRIME || !au.paused || !stage.classList.contains("closed") || $("go").disabled) return; PRIME = true;
+  const pcHidden = () => document.documentElement.classList.contains("panning");
+  function prime() { if (pcHidden() || FREED || PRIME || !au.paused || !stage.classList.contains("closed") || $("go").disabled) return; PRIME = true;
     const done = () => { PRIME = false; }, tm = setTimeout(done, 400); au.addEventListener("pause", () => { clearTimeout(tm); done(); }, { once: true });
     for (const el of PIECE.music ? [au, mu] : [au]) { const pr = el.play(); el.pause(); if (el !== au || !pr || !pr.then) continue;
       pr.then(() => { FREED = true; }, (e) => { if (e && e.name === "NotAllowedError") { clearTimeout(tm); done(); } else FREED = true; }); } }       // refused: nothing was started, so nothing is waited for
@@ -970,7 +1031,7 @@ html.arrive body.ready #pc { transform: none; }
   document.addEventListener("keydown", (e) => { if (e.key === "Tab") document.documentElement.classList.add("kbd"); }, true);
   document.addEventListener("pointerdown", () => document.documentElement.classList.remove("kbd"), true);
   document.addEventListener("keydown", (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (pcHidden() || e.metaKey || e.ctrlKey || e.altKey) return;
     const inCtl = e.target.closest && e.target.closest(".ds-meter, .pball");
     if (e.key === " " && e.target.tagName !== "BUTTON") { e.preventDefault(); if (stage.classList.contains("closed")) begin([0, 160]); else toggle(); }
     else if (!inCtl && e.key === "ArrowRight") { e.preventDefault(); step(5); } else if (!inCtl && e.key === "ArrowLeft") { e.preventDefault(); step(-5); }
@@ -1184,6 +1245,253 @@ html.arrive body.ready #pc { transform: none; }
     if (faces && FONTS[faces.index] !== want && !faces.turning && !faces.held) out.push(["die side", FONTS[faces.index], want]);
     return out; }
   window.__piece = { shot, glOn, leap: LEAP, faceDrift, lookNow, tune: TUNE, plates: () => TL.plates || [], vis: VIS, begin, jiggle, titleBoxes: () => TL.boxes || [], hint: HINT, puff: () => PUFF, exit: EXIT, get sound() { return { freed: FREED, prime: PRIME, tapgo: TAPGO }; }, get go() { return goBall; }, get eye() { return eyeBall; }, get play() { return playBall; }, eyeState: EYE, pk: PK, blink, get scene() { return scene; }, get state() { return JSON.parse(JSON.stringify(ST)); }, get fx() { return FX; }, get music() { return music; }, style: PS, waiting: () => au.paused && !stage.classList.contains("closed") && HELD == null, wheels, pad, reset, get faces() { return faces; }, get pull() { return tugBall; }, things: () => BALLS().concat(FLATS()).length, get wave() { return wave; }, tug: TUG, mesh: { get live() { return MESH.live; }, get held() { return MESH.held; }, get far() { let f = 0; for (let i = 0; i < (MESH.x || []).length; i++) f = Math.max(f, Math.hypot(MESH.x[i] - MESH.ox[i], MESH.y[i] - MESH.oy[i])); return f; }, at: (x, y) => { if (!meshOK()) return [0, 0]; const i = meshNear([x, y]); return [MESH.x[i] - MESH.ox[i], MESH.y[i] - MESH.oy[i]]; }, get inside() { for (let i = 0; i < (MESH.x || []).length; i++) if (MESH.x[i] < -0.01 || MESH.y[i] < -0.01 || MESH.x[i] > MESH.W + 0.01 || MESH.y[i] > MESH.H + 0.01) return false; return true; } }, get held() { return HELD; }, wordsBox, get captions() { return captions; }, recT, piece: PIECE, title: () => titleLay(), dnd: DND, grass: GR, wave2: WAVE, waveNow, get moff() { return MOFF; }, seek: SEEK, knobs: KA, flip: LBA, styleOn, lift, dnc: DNC, dial: (x, y) => { pad.set(x, y); ST.dials.weather = x; ST.dials.matter = y; apply(); }, frameErr: () => frame.err || "" };
+})();
+</script>
+<script>
+/* the way back up to the sky (20 Dec 2026, Behnam: "a mapping out of miracles, dynamically starting from whatever the night sky state is
+   for the page at that time, that thins out clouds, starts to bring in elements from the sky page (stars, etc) for the instances when
+   someone wants to leave that page and return to sky"). The dive left the sky's state in the address (window.SKYFROM); without it, the
+   sky as it opens. Leaving: the voice fades, the field's clouds thin away unevenly and its own stars come out (SUN.rise), and the picture
+   sinks while the sky's own tall band is painted above it, worked out exactly as the sky page paints it (its stars, its night and dusk
+   clouds, the colour along its lower edge, its pixel grid), so the sky page, opened with #rise=..., climbs on from the very same frame. */
+(function () {
+  "use strict";
+  const F = window.SKYFROM; if (!F && !window.liveSky && !/[?&]tosky=1\b/.test(location.search)) return;
+  const P = new URLSearchParams(F && F.state || ""), num = (k, d) => { const v = parseFloat(P.get(k)); return isFinite(v) ? v : d; };
+  const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
+  /* the sky's defaults (round 17's dials), used when the visitor came here some other way */
+  const S = { E: num("E", 1722), Lb: num("Lb", 1188), gx: num("gx", 1.875), bs: num("bs", 0.6), bc: num("bc", 0.6), we: num("we", 0.5), pe: num("pe", 0),
+    gz: num("gz", (Date.now() / 1000) % 1000), at: num("at", Date.now()), xt: num("xt", 3.1), xd: num("xd", 1), xc: num("xc", 0.85), xs: num("xs", 0.7), rt: num("rt", 0.5), xm: num("xm", 1), dz: /^[0-9a-f]{6}$/i.test(P.get("dz") || "") ? P.get("dz") : "585c96",
+    top: (P.get("top") || "").split("_").filter((h) => /^[0-9a-f]{6}$/i.test(h)), u: P.get("u") || new URL("../", location.href).href };
+  if (S.top.length !== 16) S.top = Array(16).fill("2b3768");
+  const keep = ["w", "wx", "dr", "ct", "g"];        // the sky's own state, handed straight back
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches, Hh = 900;
+  const btn = document.createElement("button"); btn.id = "tosky"; btn.type = "button"; btn.innerHTML = "<span>&#8593;</span>sky"; btn.setAttribute("aria-label", "back up to the sky");
+  document.body.append(btn);
+  let go = null;
+  /* while the camera stands above the meadow (SUN.view > 0, on the way in and on the way out), the words, the title, its plates and
+     the knobs ride with the meadow instead of staying put on the screen: the words' drawing and the things layer are shifted by the
+     view, and the knobs' own transforms read window.__riseDY */
+  function wrapView(HZ0) {
+    const SUN = window.SUN; if (!SUN || typeof SUN.view !== "function" || SUN.__riseWrap) return; SUN.__riseWrap = true;
+    const hz = (scene) => HZ0 || 900 * Math.max(1, Math.min(2, +(scene.P && scene.P.sunZoom) || 1));
+    const d0 = SUN.draw;
+    SUN.draw = function (ctx, scene, t, raw) {
+      if (typeof SUN.things === "function" && !SUN.things.__rw) { const t0f = SUN.things; SUN.things = function (g, ...a) { const dy = window.__riseDY || 0; if (!dy) return t0f.call(this, g, ...a); g.save(); g.translate(0, dy); try { return t0f.call(this, g, ...a); } finally { g.restore(); } }; SUN.things.__rw = true; }
+      const v = SUN.view(); if (!v || typeof raw !== "function") { window.__riseDY = 0; return d0.apply(this, arguments); }
+      const dy = v * scene.H / hz(scene); window.__riseDY = dy; return d0.call(this, ctx, scene, t, (g, ...a) => { g.save(); g.translate(0, dy); try { return raw(g, ...a); } finally { g.restore(); } }); };
+  }
+  if (document.documentElement.classList.contains("arrive")) wrapView(0);
+  btn.addEventListener("click", (e) => { e.stopPropagation(); leave(); });
+  btn.addEventListener("pointerdown", (e) => e.stopPropagation());
+  function out(O, rd, mz) {
+    const Q = new URLSearchParams(); for (const k of keep) if (P.has(k)) Q.set(k, P.get(k));
+    /* gz and at as the sky gave them: the sky moves its band's clouds, its drift and its cloud shapes on by the whole time away */
+    Object.entries({ O: O.toFixed(1), E: S.E, Lb: S.Lb, rd: rd.toFixed(2), gz: S.gz.toFixed(2), at: Math.round(S.at), mz: mz || S.dz }).forEach(([k, v]) => Q.set(k, v));
+    location.href = S.u + "#rise=" + Q.toString();
+  }
+  function leave() {
+    if (window.skyJourney) return skyJourney.travel(0);
+    if (go) return;
+    const au = document.getElementById("au"), mu = document.getElementById("mu"), pc = document.getElementById("pc"), cv = document.getElementById("cv");
+    const gl0 = !still && makeBand();
+    if (!gl0) { try { au.pause(); mu.pause(); } catch (e) {} return out(S.E - Hh, 0.01, ""); }
+    document.body.classList.add("leaving");
+    const vols = [au.volume, mu.volume], t0 = performance.now() / 1000, dur = S.xt, u2p = Hh / innerHeight;
+    const SUN = window.SUN, view = SUN && typeof SUN.view === "function";
+    const r0 = cv.getBoundingClientRect(), top = Math.max(0, r0.top), sc = window.__piece && __piece.scene, zf = (sc && sc.P && +sc.P.sunZoom) || 1, HZ = Hh * Math.max(1, Math.min(2, zf));
+    /* the camera climbs Miracles' own sky, continued upward by its renderer (SUN.view, world units above the picture): first xm picture
+       heights of that sky, then the night sky's band above it, until the band fills the screen. Without SUN.view, the picture sinks
+       away under the band (the first version) */
+    /* world units: 900 = one height of the meadow; the frame shows HZ of them over r0.height pixels. Miracles' sky above deepens to
+       the band's foot colour (dz, SUN.top) over 900 units; the band starts xm x 900 units above the picture's top */
+    const XM = view ? 900 * S.xm : 0, pxW = r0.height / HZ, vEnd = XM + (innerHeight - top) / pxW;
+    if (view && SUN.top) SUN.top(S.dz);
+    const zen = () => S.dz;
+    go = { t0 };
+    if (view) wrapView(HZ);
+    const pose = (s) => { const e = s * s;           // slow at first, then climbing at the speed the sky page carries on with
+      if (SUN) { SUN.rise = clamp(s / 0.7); SUN.riseThin = S.xc; SUN.riseStars = S.xs; }
+      try { au.volume = vols[0] * (1 - s); mu.volume = vols[1] * (1 - s); } catch (e) {}
+      const v = vEnd * e;                                                                  // world units climbed
+      if (view) SUN.view(v); else pc.style.transform = "translateY(" + (v * pxW).toFixed(2) + "px)";
+      const Tp = (top + (v - XM) * pxW) * u2p; gl0.draw(S.E - Tp, Tp); return Tp; };
+    if (window.__riseAt !== undefined) { go.pose = pose; return pose(window.__riseAt); }      // checks: a still frame, no leaving
+    (function step() {
+      const s = clamp((performance.now() / 1000 - t0) / dur), Tp = pose(s);
+      if (s < 1) return requestAnimationFrame(step);
+      /* the sky climbs on at the speed the camera rose: with its cosine climb, speed = E pi sin(pi p0) / (2 dur) */
+      const O = S.E - Tp, p0 = Math.acos(1 - 2 * clamp(O / S.E)) / Math.PI, v = 2 * vEnd * pxW * u2p / dur;
+      const rd = clamp(S.E * Math.PI * Math.max(0.2, Math.sin(Math.PI * p0)) / (2 * Math.max(1, v)) * Math.pow(2, 2 * S.rt - 1), 1.5, 14);
+      try { au.pause(); mu.pause(); } catch (e) {}
+      out(O, rd, zen());
+    })();
+  }
+  window.__rise = { leave, S, pose: (s) => { window.__riseAt = s; return !go ? leave() : go.pose(s); }, band: (O, Tp) => { const b = makeBand(); if (b) b.draw(O, Tp); return !!b; } };
+  let BAND = null;
+  function makeBand() {
+    if (BAND) return BAND;
+    const c = document.createElement("canvas"); c.id = "riseband"; c.setAttribute("aria-hidden", "true");
+    const K = clamp(innerHeight * (devicePixelRatio || 1) / Hh, 1, 2);  /* the sky page's own pixel scale, so the band matches it pixel for pixel */ let W = Math.round(Hh * innerWidth / innerHeight);
+    c.width = Math.round(W * K); c.height = Math.round(Hh * K);
+    const gl = c.getContext("webgl2", { antialias: false, premultipliedAlpha: true, alpha: true }); if (!gl) return null;
+    const sh = (type, src) => { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+    const prog = gl.createProgram();
+    try {
+      gl.attachShader(prog, sh(gl.VERTEX_SHADER, "#version 300 es\nvoid main(){ vec2 p=vec2(gl_VertexID==1?3.:-1., gl_VertexID==2?3.:-1.); gl_Position=vec4(p,0.,1.); }"));
+      /* the sky page's band (round 16), line for line: dP's pan is O, dW.x is E-Lb, dW.y is Lb, dW.w is H/Lb, gu.z is gz, R.y is H */
+      gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `#version 300 es
+precision highp float; uniform float living; uniform vec2 RS; uniform float k, O, Tp, E, Lb, gx, gz, Wp; uniform vec4 dC; uniform vec3 TOP[16]; uniform vec3 dZ; out vec4 o;
+float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+float vn(vec2 p){ vec2 i=floor(p), u=fract(p); u=u*u*(3.-2.*u); return mix(mix(h21(i),h21(i+vec2(1,0)),u.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),u.x), u.y); }
+float fbm(vec2 p){ float s=0., a=.5; for(int i=0;i<4;i++){ s+=a*vn(p); p=p*2.03+vec2(1.7,9.2); a*=.5; } return s; }
+float bayer(vec2 p){ ivec2 i=ivec2(mod(p,4.)); int b[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5); return float(b[i.y*4+i.x])/16.; }
+void main(){
+  vec2 f=vec2(gl_FragCoord.x, RS.y-gl_FragCoord.y)/k;
+  float al=1.-smoothstep(Tp, Tp+28., f.y);
+  if(living>.5) {
+    float w=fbm((f+vec2(0.,O))*vec2(.0028,.006));
+    al=1.-smoothstep(Tp-235.,Tp+235.,f.y+240.*(w-.5));
+  } if (al<=0.) { o=vec4(0.); return; }
+  float Hh=900., Y0=E-Lb, ww=Hh/Lb; vec3 dusk=dZ;
+  float ti=clamp(f.x/Wp*16.-.5, 0., 15.); int i0=int(floor(ti)), i1=min(i0+1,15); vec3 top=mix(TOP[i0], TOP[i1], fract(ti));
+  vec2 Gq=(floor(f/gx)+.5)*gx, Fq=Gq+vec2(0.,O); float u=clamp((Fq.y-Y0)/Lb, 0., 1.), dz=bayer(floor(f/gx))-.5;
+  vec3 band=mix(top, dusk, smoothstep(0., 1., u));
+  vec2 sc=floor(Fq/4.); float sd=dC.x*(1.-smoothstep(.05,.8,u)), hs=h21(sc+vec2(17.,3.));
+  if (hs > 1.-.0055*sd) band+=vec3(.82,.88,1.)*(.18+.45*h21(sc+9.))*min(1.,sd*1.6)*(1.-u);
+  vec2 q=vec2(Fq.x*.0022, Fq.y*.0068)+vec2(gz*.003, 0.); float n=fbm(q), n2=fbm(q-vec2(0.,.05));
+  float cd=dC.y*smoothstep(.0,.07,u)*(1.-.55*dC.w*smoothstep(.45,max(.451,1.-ww),u))*(1.-dC.w*smoothstep(1.-ww*.6,1.-ww*.15,u)), cm=smoothstep(.47,.62,n+.12*(cd-.5))*cd, lit=smoothstep(.0,.12,n-n2);
+  vec3 night=mix(top*.6, vec3(.13,.17,.3), .5)+lit*vec3(.24,.3,.46), duskC=mix(vec3(.55,.48,.7), vec3(.88,.7,.78), lit);
+  vec3 cc=mix(night, duskC, smoothstep(.1,.42,u)); cc=floor(cc*14.+.5+dz*.4)/14.;
+  band=mix(band, cc, cm*.85);
+  float yb=clamp(f.y/Hh, 0., 1.), sw=dC.z*smoothstep(1.-ww*1.9, 1., u)*(.35+.65*yb*yb); vec3 sun=mix(vec3(.66,.58,.82), vec3(1.,.72,.55), yb); band=mix(band, mix(sun, sun*1.12+vec3(.04), cm), sw*.75);
+  if(living>.5) {
+    float depth=smoothstep(-420.,940.,Fq.y);
+    vec3 air=mix(vec3(.025,.039,.125),vec3(.35,.37,.63),depth);
+    air+=vec3(.04,.09,.13)*smoothstep(.38,.82,fbm(Fq*.002));
+    float nebula=smoothstep(.47,.81,fbm(q*.50+vec2(0.,.8)));
+    air+=nebula*vec3(.092,.075,.15);
+    vec2 cell=floor(Fq/2.8);
+    float spark=h21(cell);
+    if(spark>.997) air+=vec3(.76,.84,1.)*(.22+.65*h21(cell+5.))*(1.-depth*.74);
+    float cloud=smoothstep(.42,.60,n)*smoothstep(205.,770.,Fq.y);
+    vec3 ink=mix(vec3(.22,.26,.48),vec3(.61,.46,.65),depth);
+    ink+=vec3(.38,.27,.22)*smoothstep(.012,.069,n-n2);
+    band=mix(air, floor(ink*22.+dz*.5)/22., cloud*.79);
+  }
+  o=vec4(band*al, al);
+}`));
+      gl.linkProgram(prog); if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+    } catch (e) { console.warn("rise band", e); return null; }
+    document.body.append(c);
+    const U = (n) => gl.getUniformLocation(prog, n), tops = [];
+    const setTops = () => { tops.length = 0; S.top.forEach((h) => tops.push(parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255)); }; setTops();
+    let DZ = [.345, .361, .588];
+    BAND = { canvas: c, setTops, dusk(h) { DZ = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255); }, draw(O, Tp, live = false) {
+      if (live && W !== Math.round(Hh * innerWidth / innerHeight)) { W = Math.round(Hh * innerWidth / innerHeight); c.width = Math.round(W * K); }
+      gl.viewport(0, 0, c.width, c.height); gl.useProgram(prog); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniform1f(U("living"), live ? 1 : 0); gl.uniform2f(U("RS"), c.width, c.height); gl.uniform1f(U("k"), K); gl.uniform1f(U("O"), O); gl.uniform1f(U("Tp"), Tp); gl.uniform1f(U("E"), S.E); gl.uniform1f(U("Lb"), S.Lb);
+      gl.uniform1f(U("gx"), S.gx); gl.uniform1f(U("gz"), (S.gz + (Date.now() - S.at) / 1000) % 1000); gl.uniform1f(U("Wp"), W); gl.uniform4f(U("dC"), S.bs, S.bc, S.we, S.pe);
+      gl.uniform3fv(U("TOP"), tops); gl.uniform3fv(U("dZ"), DZ); gl.drawArrays(gl.TRIANGLES, 0, 3); } };
+    BAND.dusk(S.dz); return BAND;
+  }
+  function skyStage() {
+    const root = document.documentElement, pc = document.getElementById("pc");
+    const sky = makeBand();
+    if (!sky) { root.classList.remove("panning"); btn.hidden = true; return; }
+    const star = document.createElement("button");
+    star.id = "star"; star.type = "button"; star.disabled = true; star.hidden = true;
+    star.innerHTML = "<i>✦</i><span></span>";
+    star.lastChild.textContent = document.title;
+    document.body.append(star);
+    const sound = ["au","mu"].map(id => document.getElementById(id));
+    let volumes = [], startY, pull = 0, lastPull = 0;
+    const length = S.E + 440;
+    const journey = sceneJourney({
+      duration: 1000 * clamp(S.xt + .3, 2, 7), reduced: still,
+      paint(distance, time) {
+        if (skyJourney.host) return hostedPaint(distance, time);
+        const scene = window.__piece.scene, height = 900 * clamp(+scene.P.sunZoom || 1, 1, 2);
+        skyJourney.pose?.(time, distance);
+        const remaining = length * (1 - distance);
+        // Both skies move the same number of screen pixels per frame.
+        const v = remaining * height / 900;
+        SUN.view(v);
+        SUN.rise = .36 * clamp(v / height); SUN.riseStars = S.xs; SUN.riseThin = .22 * S.xc;
+        const edge = remaining - 760;
+        skyJourney.covered = edge > 1260;
+        sky.canvas.hidden = edge < -400;
+        if (!sky.canvas.hidden) sky.draw(S.E - remaining, edge, true);
+        star.style.transform = 'translate(-50%,-50%) translateY(' + (-distance * length / 9) + 'vh)';
+        star.style.opacity = clamp(1 - distance * 6);
+        if (volumes.length) sound.forEach((a,i) => { try { a.volume = volumes[i] * clamp((time-.55)/.45); } catch {} });
+      },
+      settled(end) {
+        if (end === 0) {
+          sound.forEach((a,i) => { a.pause(); if (volumes.length) try { a.volume = volumes[i]; } catch {} });
+          volumes = []; star.disabled = false;
+        }
+        if (!skyJourney.ready) {
+          star.hidden = false; skyJourney.ready = true;
+          dispatchEvent(new Event("skyready"));
+        } else skyJourney.settled?.(end);
+        pc.inert = !end; btn.disabled = !end;
+        root.classList.toggle("panning", !end);
+        if (end && root.classList.contains("kbd")) btn.focus({preventScroll:true});
+        else if (document.activeElement === btn) star.focus({preventScroll:true});
+      }
+    });
+    /* round 19d: hosted by the sky page, one tall canvas in the sky's units (900 = a screen): the sky picture, its band down to E, then
+       Miracles' own sky (xm x 900 world units) and the meadow. Tp is where the band's foot sits on the screen, moved at one speed from
+       E (the sky at rest) to the meadow at rest. While the foot is below the screen (Tp > 900) the sky page draws every frame itself and
+       this page stays hidden; from Tp = 900 on, this page draws the same band with the sky's state taken at that very frame (the
+       rise's port of the sky's band shader, which matches the sky page's own pixels), so the frame before and after the hand-over are
+       the same pixels, both ways. */
+    let fresh = false;
+    function applyState(str) { const Q = new URLSearchParams(str), n = (k) => { const v = parseFloat(Q.get(k)); return isFinite(v) ? v : null; };
+      for (const k of ["E", "Lb", "gx", "bs", "bc", "we", "pe", "gz", "at", "xc", "xs", "xm"]) { const v = n(k); if (v !== null) S[k] = v; }
+      const tp = (Q.get("top") || "").split("_").filter((h) => /^[0-9a-f]{6}$/i.test(h)); if (tp.length === 16) S.top = tp;
+      if (/^[0-9a-f]{6}$/i.test(Q.get("dz") || "")) S.dz = Q.get("dz");
+      sky.setTops(); sky.dusk(S.dz); SUN.top(S.dz); }
+    function geo() { const cv = document.getElementById("cv"), r0 = cv.getBoundingClientRect(), top = Math.max(0, r0.top), sc = window.__piece.scene,
+        HZ = Hh * clamp((sc && sc.P && +sc.P.sunZoom) || 1, 1, 2), pxW = r0.height / HZ, u2p = Hh / innerHeight, XM = 900 * S.xm;
+      return { top, pxW, u2p, XM, vEnd: XM + (innerHeight - top) / pxW, TpEnd: (top - XM * pxW) * u2p }; }
+    function hostedPaint(distance, time) {
+      /* round 19e: this page sits under the sky page the whole way; the sky draws its own band and is see-through below the band's
+         foot, so the only seam is the foot itself, where this sky has deepened to the band's foot colour (dz) */
+      const g = geo(), Tp = lerp(S.E, g.TpEnd, distance), vis = Tp <= Hh + 200;
+      skyJourney.pose?.(time, distance, 1, Tp, S.E);
+      const v = Math.max(0, (Tp / g.u2p - g.top) / g.pxW + g.XM), sr = Math.sqrt(clamp(v / g.vEnd));
+      SUN.view(v); SUN.rise = clamp(sr / 0.7); SUN.riseThin = S.xc; SUN.riseStars = S.xs;
+      skyJourney.covered = !vis;
+      sky.canvas.hidden = true;
+      star.style.opacity = 0;
+      if (volumes.length) sound.forEach((a, i) => { try { a.volume = volumes[i] * clamp((time - .55) / .45); } catch {} });
+    }
+    function travel(end) {
+      if (!window.__piece || !document.body.classList.contains("ready") || end === journey.target) return;
+      if (!end && !volumes.length) volumes = sound.map(a => a.volume);
+      star.disabled = pc.inert = btn.disabled = true;
+      root.classList.add("panning"); journey.to(end);
+    }
+    star.onclick = () => travel(1);
+    star.addEventListener("touchstart", e => startY = e.touches[0].clientY, {passive:true});
+    star.addEventListener("touchmove", e => { if (startY - e.touches[0].clientY > 52) travel(1); }, {passive:true});
+    addEventListener("wheel", e => {
+      if (journey.target || journey.time !== 0) return;
+      if (performance.now() - lastPull > 280) pull = 0;
+      lastPull = performance.now(); pull = Math.max(0, pull + e.deltaY * (e.deltaMode ? 16 : 1));
+      if (pull > 95) { pull = 0; travel(1); }
+    }, {passive:true});
+    addEventListener("keydown", e => {
+      if (e.key === "Escape" && journey.time < 1) travel(0);
+    });
+    addEventListener("resize", () => journey.invalidate());
+    SUN.top(S.dz); wrapView(0); pc.inert = true;
+    window.skyJourney = { journey, travel, setState: applyState };
+  }
+  if (window.liveSky) skyStage();
+
 })();
 </script>
 </body>

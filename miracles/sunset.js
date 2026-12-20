@@ -12,7 +12,7 @@
   const H = 900, TAU = Math.PI * 2; let W = 1600;
   /* seen from further back (look key sunZoom, 1 = as made, the meadow only; a public piece asks for it on a tall picture): the
      frame is Z times as tall and as wide as the world's 900; the world stands at its foot and the added height (OFF) is sky */
-  let Z = 1, HZ = H, OFF = 0;
+  let Z = 1, HZ = H, OFF = 0, VIEW = 0, TOPC = null;   // VIEW: see SUN.view; TOPC: the colour the sky above deepens toward
   const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
   const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -546,13 +546,14 @@ void main(){
   return { w: vb[2], h: vb[3], items, hasLight, meta, unit: un > 0 ? un : null, joints: jt.length === 4 && !jt.some(isNaN) ? jt : null, pts, mats: [...new Set(items.map(i => i.mat).filter(Boolean))], warn: [...warn] };
   }
   // Draw a parsed cel inside whatever transform is current. o: {kc, fc, auto, dir, k, room}
+  let CEL_A = 1;      // the opacity a drawing is laid down at (the rise back to the sky thins the clouds with it)
   function celItems(c, o) {
   const k = o.k || 1, shift = c.w * .26 * (o.dir === undefined ? -1 : o.dir), j = BOIL && !o.room ? BOIL / (SCL * k) * .7 : 0;
   const ch = { r: 'rgba(255,0,0,', g: 'rgba(0,255,0,', b: 'rgba(0,0,255,' };
   c.items.forEach((it, i) => {
     if (o.only && !o.only(it)) return;
     const pth = it.path;
-    gA.save(); gD.save();
+    gA.save(); gD.save(); if (CEL_A < 1) gA.globalAlpha = gD.globalAlpha = CEL_A;
     if (j) { const dx = hash(i * 7 + 1, bseed) * j, dy = hash(i * 7 + 2, bseed) * j; gA.translate(dx, dy); gD.translate(dx, dy); }
     if (it.role === 'draw' || it.role === 'emit') {
       const md = MATS[it.mat] || {}, isInk = it.mat === 'ink';
@@ -561,7 +562,7 @@ void main(){
         if (S.inkAlpha > 0) { gA.globalAlpha = Math.min(1, S.inkAlpha); gA.fillStyle = gA.strokeStyle = S.inkCol || it.fill; gA.fill(pth, it.rule);
           if (mv('inkGrow') > 0) { gA.lineWidth = mv('inkGrow') * 2 / (k * SCL); gA.lineJoin = 'round'; gA.stroke(pth); } gA.globalAlpha = 1; }
       } else if (it.fill) {
-        gA.globalAlpha = it.al; gA.fillStyle = (o.swap && o.swap[it.mat]) || (it.mat && S.mats && S.mats[it.mat]) || it.fill; gA.fill(pth, it.rule);       // swap: a material painted as another colour for this drawing gA.globalAlpha = 1;
+        gA.globalAlpha = it.al * CEL_A; gA.fillStyle = (o.swap && o.swap[it.mat]) || (it.mat && S.mats && S.mats[it.mat]) || it.fill; gA.fill(pth, it.rule);       // swap: a material painted as another colour for this drawing gA.globalAlpha = 1;
         gD.globalCompositeOperation = 'source-over';
         const kk = it.key !== undefined ? it.key : md.key !== undefined ? md.key : o.room ? .85 : .25, ff = it.fillr !== undefined ? it.fillr : md.fill !== undefined ? md.fill : o.room ? .6 : .5;
         const lk = mv('key') === undefined ? .85 : mv('key'), rk = o.room ? 1 - .42 * Math.min(1, lk) : 1 + .8 * lk;      // low key: the walls take less of the lamps, the figure more
@@ -705,18 +706,52 @@ void main(){
     const src = () => { gD.globalCompositeOperation = 'source-over'; };
     BOIL = 0;
     const g = gA.createLinearGradient(0, 0, 0, Y0 + 24); for (const [l, p] of SKY_STOPS) g.addColorStop(p, css(K[l]));
-    gA.fillStyle = g; gA.fillRect(0, -OFF, W, Y0 + 32 + OFF); src(); gD.fillStyle = dcol(.34, 0, .5); gD.fillRect(0, -OFF, W, Y0 + 32 + OFF);
-    const sa = at(STAR) * Math.min(1.4, .3 + .7 * life);
-    if (sa > .01) for (const s of LAY.stars) { if (s.m > sa) continue; const z = Math.max(S.pix, 2.2) * s.z, x = Math.round(s.x * W / z) * z, y = Math.round((s.y * (Y0 - 70 + OFF) - OFF) / z) * z;
+    gA.fillStyle = g; gA.fillRect(0, -OFF, W, Y0 + 32 + OFF);
+    const OZ = OFF - VIEW;     // the zoom's own added sky (spread), apart from the view's (fixed to the world)
+    if (VIEW > 0) { const top = TOPC || mix(K.a, [.1, .12, .26], .45), gv = gA.createLinearGradient(0, -OZ - 900, 0, -OZ); gv.addColorStop(0, css(top)); gv.addColorStop(1, css(K.a)); gA.fillStyle = gv; gA.fillRect(0, -OFF, W, OFF - OZ + 1); }
+    src(); gD.fillStyle = dcol(.34, 0, .5); gD.fillRect(0, -OFF, W, Y0 + 32 + OFF);
+    /* leaving for the sky (20 Dec 2026, Behnam: "thins out clouds, starts to bring in elements from the sky page (stars, etc)"): SUN.rise 0..1
+       brings the field's own stars out whatever the hour (SUN.riseStars, how many) and thins its clouds unevenly (SUN.riseThin, how many go) */
+    const RISE = clamp(+SUN.rise || 0), RST = SUN.riseStars == null ? 1 : +SUN.riseStars, RTH = SUN.riseThin == null ? 1 : +SUN.riseThin;
+    const sa = Math.max(at(STAR) * Math.min(1.4, .3 + .7 * life), RISE * RST);
+    if (VIEW > 0) { const sv = Math.max(sa, .55), hs = Y0 - 70 + OZ; for (let k = 1; k <= Math.ceil(VIEW / hs); k++) for (const s of LAY.stars) { if (s.m > sv * (1 - .12 * k)) continue;
+      const z = Math.max(S.pix, 2.2) * s.z, x = Math.round(((s.x + .618 * k) % 1) * W / z) * z, y = Math.round((((s.y + .382 * k) % 1) * hs - OZ - k * hs) / z) * z; if (y < -OFF - z) continue;
+      gA.fillStyle = s.c; gA.fillRect(x, y, z, z); gD.fillStyle = dcol(0, 0, clamp((sv - s.m) * 5) * (.6 + .4 * Math.sin(clock * s.f + s.p)) * s.b); gD.fillRect(x, y, z, z); } }
+    if (sa > .01) for (const s of LAY.stars) { if (s.m > sa) continue; const z = Math.max(S.pix, 2.2) * s.z, x = Math.round(s.x * W / z) * z, y = Math.round((s.y * (Y0 - 70 + OZ) - OZ) / z) * z;
       gA.fillStyle = s.c; gA.fillRect(x, y, z, z); gD.fillStyle = dcol(0, 0, clamp((sa - s.m) * 5) * (.6 + .4 * Math.sin(clock * s.f + s.p)) * s.b); gD.fillRect(x, y, z, z); }
-    const cloud = (c, body, litc, o) => { const cw = 400 * c.s, span = W + cw * 1.1, x = ((c.x * span + c.sp * t) % span) - cw * .55;
-      const cy = OFF && c.y < 290 ? 290 - (290 - c.y) * (290 + OFF * .8) / 290 : c.y;   // the high clouds spread into the added sky
+    const cloud = (c, body, litc, o) => { const th = (c.x * 97.31 + c.y * .137) % 1, ca = RISE > 0 ? 1 - clamp((RISE * RTH * 1.4 - th * .6) / .4) : 1; if (ca < .01) return; CEL_A = ca; try { cloud0(c, body, litc, o); } finally { CEL_A = 1; } };
+    const cloud0 = (c, body, litc, o) => { const cw = 400 * c.s, span = W + cw * 1.1, x = ((c.x * span + c.sp * t) % span) - cw * .55;
+      const cy = (OZ && c.y < 290 ? 290 - (290 - c.y) * (290 + OZ * .8) / 290 : c.y) - (c.up || 0);   // the high clouds spread into the added sky
       X(x, cy + 4 * Math.sin(t * .05 + c.x * 9), 0, c.flip ? -c.s : c.s, c.s * c.sy, () => drawCel(c.name, Object.assign({ room: 1, kc: 'r', swap: { cloud: css(body), 'cloud-lit': css(litc) } }, o))); };
     for (const c of LAY.veils) { const v = mix(skyAt(K, c.y / Y0), [1, 1, 1], .16); cloud(c, v, mix(v, K.f, .12), { glow: .5, kq: .2, fq: 0 }); }
+    // Keep the ridges in world space. A lit edge enters below the preceding
+    // bank before it clears the top, even when this seed has no high veils.
+    if (VIEW > 0 && LAY.veils.length) {
+      for (let k = 0; k < 10; k++) {
+        const altitude = 116 + k * 219 + 38*Math.sin(k*3.9);
+        if (altitude > VIEW + 220 || altitude < VIEW - HZ - 220) continue;
+        const high = clamp(altitude / 1550), air = mix(K.a, TOPC || K.a, clamp(altitude / 900));
+        const body = mix(air, K.g, .60 - .28 * high);
+        const rim = mix(body, mix(K.i,K.b,.24), .77 - .59 * high);
+        const count = Math.max(2, Math.ceil(W / 680));
+        for (let j = 0; j < count; j++) {
+          const c = LAY.veils[(k * 3 + j) % LAY.veils.length];
+          const scale = (1.25 + .58 * Math.sin(k * 7 + j * 5 + 1)) * Math.min(1.85, W / (count * 340));
+          const x = (j + .5 + .47 * Math.sin(4 * k + j * 9 + .017 * t)) * W / count;
+          const y = -OZ - altitude + 83 * Math.sin(5 * k + 11 * j);
+          CEL_A = clamp(VIEW / 120) * (.91 - .25 * high);
+          X(x, y, 0, (k + j) % 2 ? scale : -scale, scale * (.78 + .38 * c.sy), () =>
+            drawCel(c.name, { room: 1, kc: 'r', glow: .52, kq: .28, fq: 0,
+              swap: { cloud: css(body), 'cloud-lit': css(rim) } }));
+          CEL_A = 1;
+        }
+      }
+    }
     if (sy < Y0 + 46) { BOIL = b0 * .35; emis(ell(sx, sy, 27, 27, 14), css(mix(K.f, [1, 1, 1], .6)), 1); BOIL = 0; src(); }
     for (const c of LAY.clouds) cloud(c, mix(K.g, K.h, c.yf), mix(mix(K.g, K.b, .6), K.i, c.yf), { glow: .5, kq: .35, fq: 0 });
     BOIL = b0; const ba = at(BIRD) * life; if (ba > .02) birds(ba, css(mix(K.g, [0, 0, 0], .55)));
     BOIL = 0; src();
+    if (VIEW < H) { // the entire field is off camera above one meadow height
     const fc = matRGB('field'), fd = matRGB('field-deep'), fg = gA.createLinearGradient(0, Y0, 0, H);
     fg.addColorStop(0, css(K.j)); fg.addColorStop(.16, css(mix(K.j, fc, .5))); fg.addColorStop(.44, css(fc)); fg.addColorStop(1, css(fd));
     gA.fillStyle = fg; gA.fillRect(0, Y0, W, H - Y0);
@@ -757,6 +792,7 @@ void main(){
     if (fa > .02) for (const f of LAY.flies) { if (f.m > fa) continue; const bl = Math.pow(Math.max(0, Math.sin(clock * f.bf + f.p * 3)), 3); if (bl < .06) continue;
       const z = Math.max(S.pix, 2.2) * 1.3, x = (f.x + .05 * Math.sin(clock * f.fx + f.p) + .02 * Math.sin(clock * f.fx * 2.3)) * W, y = lerp(Y0 + 44, H - 46, f.y) + 24 * Math.sin(clock * f.fy + f.p * 2);
       gA.fillStyle = '#e9ff8e'; gA.fillRect(x, y, z, z); gD.fillStyle = dcol(0, 0, bl); gD.fillRect(x, y, z, z); }
+    }
     BOIL = b0;
     const c1 = at3(L1C), c2 = at3(L2C);
     return { L1: [sx, Math.min(sy, Y0 + 26), at(L1R), c1[0], c1[1], c1[2], at(L1I)], L2: [W * .52, -340, 1500, c2[0], c2[1], c2[2], at(L2I)], swc: [sx, Y0 - 30], halo: at(HALO), mist: K.j, mistA: clamp(.55 * mist) };
@@ -1115,7 +1151,7 @@ void main(){
      both follow the recording's time, so a render repeats exactly. */
   let flight = 0;
   function zoomFor(scene) { const P = scene.P || {}, z = +P.sun === 2 ? 1 : clamp(+P.sunZoom || 1, 1, 2);
-    if (z !== Z) { Z = z; HZ = H * Z; OFF = HZ - H; want.resize = true; LAYKEY = ''; }
+    if (z !== Z) { Z = z; HZ = H * Z; OFF = HZ - H + VIEW; want.resize = true; LAYKEY = ''; }
     return Math.round(HZ * scene.W / scene.H); }
   function draw(ctx, scene, t, raw) {
     styleFrom(scene.P || {}, autoAt(scene, t));
@@ -1210,6 +1246,12 @@ void main(){
   }
   const SUN = {
     draw, still, stir, PHASES,
+    /* round 16c: stand v world units above the picture (900 = one picture height of sky; 0 = as made). A pan, not a zoom */
+    view(v) { if (v === undefined) return VIEW; v = Math.max(0, +v || 0); if (v === VIEW) return v; OFF += v - VIEW; VIEW = v; want.scene = true; return v; },
+    /* the colour the sky above deepens toward, one picture height up ([r,g,b] 0..1 or "rrggbb"); null: a deeper blue of its own */
+    top(c) { TOPC = typeof c === 'string' && /^[0-9a-f]{6}$/i.test(c) ? [0, 2, 4].map((i) => parseInt(c.slice(i, i + 2), 16) / 255) : Array.isArray(c) ? c : null; want.scene = true; },
+    /* the colour at the top of the frame now, as rrggbb (for the sky's band to end in) */
+    zenith() { const K = skyNow(SUN.u || 0), top = TOPC || mix(K.a, [.1, .12, .26], .45), f = clamp(VIEW / 900), c = mix(K.a, top, f); return c.map((x) => Math.round(clamp(x) * 255).toString(16).padStart(2, '0')).join(''); },
     canvas: view, direct: null,   // see present()
     u: 0,
     /* the meadow is alive: true when its next drawing is due (the studio draws a paused frame then) */
