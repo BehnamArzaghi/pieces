@@ -611,7 +611,7 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
      at a wait it stands small under the words. Its glass goes through the words' pass, its window over it in the layer of things */
   const PK = { at: null, inWords: false };
   function pkSet(waiting, now) { PK.at = null; PK.inWords = false; if (!scene || !playBall) return; const S = scene.S || scene.H * 0.08;
-    if (waiting) { const k = CALM ? 1 : 1 + 0.04 * Math.sin(now * 2.2), dy = CALM ? 0 : Math.sin(now * 1.6) * S * 0.05, s = S * 2.1 * k, cy = posY(scene) + dy; PK.at = { x: scene.W / 2 - s / 2, y: cy - s / 2, s }; PK.inWords = true; }
+    if (waiting) { const k = CALM ? 1 : 1 + 0.04 * Math.sin(now * 2.2), dy = CALM ? 0 : Math.sin(now * 1.6) * S * 0.05, s = S * 2.1 * k, cy = scene.H / 2 + dy;   /* 20 Dec 2026: "make sure it's centered. It's sitting a little bit high right now ... for whatever window size": the middle of the picture, which is also the middle of what is in sight when a phone's picture is cut at the edges */ PK.at = { x: scene.W / 2 - s / 2, y: cy - s / 2, s }; PK.inWords = true; }
     else if (HELD != null && au.paused) { const ay = posY(scene), by = BOXS ? BOXS[3] : ay + S, s = S * 1.15; let y = by + S * 0.85; if (y > scene.H - S * 0.6) y = (BOXS ? BOXS[1] : ay - S) - S * 0.85; PK.at = { x: scene.W / 2 - s / 2, y: y - s / 2, s }; }
     pkPlace(); }
   /* the play knob's own node lies over the place it is painted, so it is taken and pulled as the opening's knob is; while it is
