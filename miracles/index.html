@@ -22,6 +22,16 @@ for (const k of ["localStorage", "sessionStorage"]) try { Object.defineProperty(
 <script>/* the piece keeps its own dark chrome whatever style the app has on this device; nothing is stored */
 document.documentElement.setAttribute("data-theme", "night"); document.documentElement.setAttribute("data-idiom", "game");</script>
 <link rel="stylesheet" href="arzaghi.css">
+<script>/* arriving from the sky's dive (20 Dec 2026, Behnam: zooming into a star "pulls you right into it, and then there you are"; then "more of a
+   falling/panning the camera down slowly from the sky into the sunset"): the sky's camera falls until the colour at the top of this
+   page's dusk fills the screen, and adds #sky=crossfade ms,fall (screen heights x100),fall ms to the address. The page takes over
+   with a cross-fade (a cross-document view transition) from that colour, and the picture comes up from below as the fall goes on.
+   The address is put back as it was at once. Any other arrival is unchanged */
+(function () { const m = /^#sky(?:=([\d.]+),([\d.]+),([\d.]+))?$/.exec(location.hash); if (!m) return;
+  const r = document.documentElement, st = r.style; r.classList.add("arrive");
+  if (m[1]) { st.setProperty("--vt", m[1] + "ms"); st.setProperty("--af", m[2] + "vh"); st.setProperty("--at", m[3] + "ms"); }
+  try { history.replaceState(history.state, "", location.pathname + location.search); } catch (e) {} })();
+addEventListener("pagereveal", (e) => { if (e.viewTransition && !document.documentElement.classList.contains("arrive")) e.viewTransition.skipTransition(); });</script>
 <style>
 @font-face{font-family:"EB Garamond";src:url("fonts/EBGaramond[wght].ttf");font-weight:100 1000;font-style:normal;font-display:block;}
 @font-face{font-family:"Newsreader";src:url("fonts/Newsreader[opsz,wght].ttf");font-weight:100 1000;font-style:normal;font-display:block;}
@@ -60,7 +70,9 @@ body.ready #pc { opacity: 1; }
 /* a finger's drag anywhere on the picture is the piece's (19 Dec 2026: "multiple drags that don't register"): the page has nothing to scroll, and where panning was allowed
    (the title page's cover, the plates) the browser took the drag for a scroll and cancelled it. Two fingers still zoom */
 #stage { position: relative; background: #0b0a09; touch-action: pinch-zoom; margin: calc(-1 * var(--cy, 0px)) calc(-1 * var(--cx, 0px)); flex: none; }
-#cv { display: block; width: 100%; height: 100%; }
+#cv { display: block; width: 100%; height: 100%; position: relative; }
+/* the meadow's graphics canvas sits on the page under the picture canvas, so its frame is shown as made and never copied (SUN.direct) */
+#glv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
 /* the opening: the title and its play mark are painted in the picture (titleDraw); the page keeps them for a reader, unseen, with the name and the credits at the foot */
 #open { position: absolute; inset: 0; display: grid; align-content: end; justify-items: center; gap: 5px; padding: 0 calc(var(--cx, 0px) + 6%) calc(var(--cy, 0px) + env(safe-area-inset-bottom, 0px) + 2.6%); text-align: center; text-shadow: 0 0 6px #000, 0 0 2px #000;
   transition: opacity var(--duration-settle, 420ms) var(--i-ease, ease); }
@@ -131,6 +143,21 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
 @media (hover: hover) and (pointer: fine) { #stage.infield.dnd, #stage.infield.dnd * { cursor: none !important; } }
 #msg { position: absolute; left: calc(var(--cx, 0px) + 6%); right: calc(var(--cx, 0px) + 6%); top: calc(var(--top, 0px) + 6%); color: rgba(246,239,228,.8); font-size: 12px; }
 @media (prefers-reduced-motion: reduce) { #open, #styleb, #style { transition: none; } }
+/* the bank of the leap's values (20 Dec 2026, his standing rule: a slider wherever a look could go more than one way); not on the public page */
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--vt, 450ms); }
+html.arrive body::before { content: ""; position: fixed; inset: 0; pointer-events: none; background: #585c96; transition: opacity calc(var(--at, 2900ms) * 1.2) ease calc(var(--at, 2900ms) * .4); }
+html.arrive body.ready::before { opacity: 0; }
+html.arrive #pc { transform: translateY(var(--af, 70vh)); transition: opacity 500ms ease, transform var(--at, 2900ms) cubic-bezier(.25,.6,.3,1); }
+html.arrive body.ready #pc { transform: none; }
+@media (prefers-reduced-motion: reduce) { html.arrive #pc { transform: none; } }
+#leapbank { position: fixed; left: 10px; bottom: 10px; z-index: 50; font: 11px/1.3 ui-monospace, Menlo, monospace; color: #f6efe4; }
+#leapbank > button, #leapbank .lbrow button { background: rgba(20,14,24,.72); color: inherit; border: 1px solid rgba(246,239,228,.45); border-radius: 4px; padding: 3px 8px; font: inherit; cursor: pointer; }
+#leapbank .lbin { display: none; margin-bottom: 6px; padding: 8px 10px; background: rgba(20,14,24,.82); border: 1px solid rgba(246,239,228,.3); border-radius: 6px; width: 230px; }
+#leapbank.open .lbin { display: grid; gap: 5px; }
+#leapbank label { display: grid; grid-template-columns: 70px 1fr 38px; align-items: center; gap: 6px; }
+#leapbank input { width: 100%; }
+#leapbank .lbrow { display: flex; gap: 6px; margin-top: 2px; }
 </style>
 </head>
 <body>
@@ -178,17 +205,36 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
   const mu = $("mu"); let music = !!PIECE.music; if (PIECE.music) mu.src = PIECE.music;   // the added sound: a second file kept in step with the voice
 
   /* ---------- the look: as made (P0), and as the dials, the wheels and the face now have it */
-  const P0 = PIECE.look, BASE = VC.params(P0), PS = window.PieceStyle, SUNNY = +BASE.sun > 0;
+  /* the piece's grain starts at half what it was made with, with the matter ball in the middle (Behnam, 20 Dec 2026: "make the
+     central default position to be already moved to that higher fidelity state"): P0 is the look as made with the field's and the
+     words' texture halved (GRAIN0), in the top look and each stretch's own; the ball's low end is still clean, its high end coarse.
+     The rest of the look as made (sunGrainOf, below) still reads the made texture, PIECE.look */
+  const GRAIN0 = 0.5,   // reverted to 1 at 04:14 UTC 20 Dec 2026 for a choppiness that was his Mac, and back at 04:17 on his word
+  halfGrain = (L) => { const V = VC.params(L), o = Object.assign({}, L); for (const k of ["sunTex", "sunWordTex"]) if (V[k] != null && isFinite(+V[k])) o[k] = +(+V[k] * GRAIN0).toFixed(4); return o; };
+  const P0 = (() => { const L = halfGrain(PIECE.look); if (Array.isArray(L.spans)) L.spans = L.spans.map((sp) => (sp && sp.look ? Object.assign({}, sp, { look: halfGrain(sp.look) }) : sp)); return L; })();
+  const BASE = VC.params(P0), PS = window.PieceStyle, SUNNY = +BASE.sun > 0;
   const FONTS = (PIECE.fonts && PIECE.fonts.length ? PIECE.fonts : [BASE.font]).filter((f) => VC.FONTS[f] && !VC.FONTS[f].layer);   // a "layer" entry (Bungee's Shade and Inline) is part of another face, never a side of the die
-  const made = () => ({ dials: { weather: 0.5, matter: 0.5 }, wheels: { letters: [0, 0], motion: [0, 0] }, tug: [0, 0], font: BASE.font });
+  /* the matter ball starts in its middle; the halved grain is in P0 itself (GRAIN0, above). MATTER0 was 0.25 for a few minutes on
+     20 Dec 2026 (the ball moved down to halve the grain); he asked for the middle to be that state instead */
+  const MATTER0 = 0.5;
+  const made = () => ({ dials: { weather: 0.5, matter: MATTER0 }, wheels: { letters: [0, 0], motion: [0, 0] }, tug: [0, 0], font: BASE.font });
   let ST = made(), FX = { trails: 0, print: 0 };
   /* a phone held upright gets the tall picture (9:16), as reels are; turned on its side, or on a computer, the picture as made */
   const phone = window.matchMedia("(pointer: coarse) and (max-width: 820px) and (orientation: portrait)");
   const aspect = () => (new URLSearchParams(location.search).get("aspect") || (phone.matches ? "9:16" : ""));
-  const LIVE_KEYS = ["sunNight", "sunTex", "sunFlow", "sunWind", "sunMist", "sunLife", "sunLit", "sunContrast", "sunWordTex", "sunCouple", "sunDepth"];
+  /* keys the picture reads only while drawing, so a change goes straight onto the scene with no new layout (Behnam, 20 Dec 2026, on
+     the letters and motion knobs: "a lag that makes it feel like there's nothing that changes when you're exploring by dragging"):
+     the ground's dials, the letters wheel's kind of letter (sunLetters), and every key of the motion wheel (the engine's charState
+     reads unit, entrance, enterMs, ghost, after, linger and the energies from scene.P at each drawing; buildScene never does) */
+  const LIVE_KEYS = ["sunNight", "sunTex", "sunFlow", "sunWind", "sunMist", "sunLife", "sunLit", "sunContrast", "sunWordTex", "sunCouple", "sunDepth",
+    "sunLetters", "unit", "entrance", "after", "enterMs", "ghost", "attack", "linger", "ripple", "sway", "shimmer", "glow"];
   let scene = null, dirty = true, captions = true, sig = "", bt = 0;
   const TALLPOS = 0.64, posY = sc => { const p = sc.P.position == null ? 0.5 : +sc.P.position; return sc.H > sc.W ? sc.H * (0.15 + 0.5 * p) : sc.H * p; };   // 18 Dec 2026, phone: "move the overall text block for the captions to be lower a little bit ... more perfectly centered in the screen". The engine sets tall captions in its box (y 288 to 1248 of 1920), which posY repeats
-  function lookNow() { const r = PS.compose(P0, Object.assign({ aspect: aspect() }, ST)); r.fx.words = PIECE.data.words; FX = r.fx; r.P.safe = "centre"; if (r.P.aspect === "9:16") { r.P.sunZoom = 1.35; r.P.position = TALLPOS; if (r.P.spans) r.P.spans = r.P.spans.map(sp => Object.assign({}, sp, { look: Object.assign({}, sp.look, { position: TALLPOS }) })); } return r.P; }   // 18 Dec 2026, on his phone: "the captions are a little off axis, slightly left-aligned, can you center them"
+  /* the matter dial and the title's clean start move the field's pixel size alone, around the rest of the look as made, and no
+     drawn line anywhere (Behnam, 20 Dec 2026: "I don't want the other parameters besides the level of granularity to change ...
+     the line width ... maintain at 0 for all the other transformations"); see sunGrainOf and sunLine in sunset.js */
+  const grainOnly = (L, made) => { const t = +made.sunTex; L.sunGrainOf = isFinite(t) && made.sunTex != null ? t : 0.55; L.sunLine = 0; };
+  function lookNow() { const r = PS.compose(P0, Object.assign({ aspect: aspect() }, ST)); r.fx.words = PIECE.data.words; FX = r.fx; r.P.safe = "centre"; grainOnly(r.P, PIECE.look); (r.P.spans || []).forEach((sp, i) => { if (sp.look) grainOnly(sp.look, ((PIECE.look.spans || [])[i] || {}).look || PIECE.look); }); if (r.P.aspect === "9:16") { r.P.sunZoom = 1.35; r.P.position = TALLPOS; if (r.P.spans) r.P.spans = r.P.spans.map(sp => Object.assign({}, sp, { look: Object.assign({}, sp.look, { position: TALLPOS }) })); } return r.P; }   // 18 Dec 2026, on his phone: "the captions are a little off axis, slightly left-aligned, can you center them"
   const sigOne = (P) => Object.keys(P).filter((k) => !LIVE_KEYS.includes(k) && typeof P[k] !== "object").map((k) => [k, P[k]]);
   const sigOf = (P) => JSON.stringify([sigOne(P)].concat((P.spans || []).map((sp) => sigOne(sp.look || {}))));   // a stretch's own look counts too (20 Dec 2026: the die left "Mere Dark" in its made face)
   const faceReady = (f) => Promise.all([200, 400, 500, 600, 700, 900].map((w) => document.fonts.load(`${w} 40px "${f}"`)).concat((VC.FONTS[f] || {}).italic ? [document.fonts.load(`italic 400 40px "${f}"`)] : [])).catch(() => {});
@@ -208,11 +254,16 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
   /* a change: what the ground reads at every drawing goes straight onto the scene; anything that lays the words out again waits a moment */
   function apply() {
     const P = lookNow(); if (!scene) return;
-    for (const k of LIVE_KEYS) if (P[k] != null) scene.P[k] = P[k];
-    (scene.spans || []).forEach((s, i) => { const L = ((P.spans || [])[i] || {}).look; if (L && s.scene) for (const k of LIVE_KEYS) if (L[k] != null) s.scene.P[k] = L[k]; });   // and onto each stretch's own scene
+    const put = (Q, L) => { const N = VC.params(L); for (const k of LIVE_KEYS) { const v = N[k]; if (v != null && Q.P[k] !== v) Q.P[k] = v; } };   // through params, so a key the look leaves out goes back to its default
+    put(scene, P);
+    (scene.spans || []).forEach((s, i) => { const L = ((P.spans || [])[i] || {}).look; if (L && s.scene) put(s.scene, L); });   // and onto each stretch's own scene
+    const cel = (Q) => Q && +Q.sun > 0 && Q.sunLetters === "cel";
+    if (window.GLYPHS && (cel(scene.P) || (scene.spans || []).some((s) => cel(s.scene && s.scene.P)))) GLYPHS.ready(scene).then(() => { dirty = true; }).catch(() => {});   // cel letters need their shapes (once; later calls are already resolved)
     TEX.want = null; texStep(stage.classList.contains("closed"), performance.now() / 1000);
     dirty = true; madeSync();
-    if (sigOf(P) !== sig) { clearTimeout(bt); bt = setTimeout(build, 90); }
+    /* anything that lays the words out again (the die's face, the size): built 90 ms after the first change and then every 90 ms or
+       so while the hand keeps moving, no longer only once it rests; each build reads the look as it stands then */
+    if (sigOf(P) !== sig && !bt) bt = setTimeout(() => { bt = 0; build(); }, 90);
   }
 
   /* the title page in full sharpness (Behnam, 20 Dec 2026: "the level of pixelation at the title screen. Can it be at 0? ... and only
@@ -247,9 +298,17 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
   /* reading the picture back stalls a frame: never while a finger is down or a knob is still turning (18 Dec 2026: the knobs "always be at the highest frame rate") */
   let PDOWN = 0; for (const ev of ["pointerdown", "pointerup", "pointercancel"]) window.addEventListener(ev, (e) => { PDOWN = ev === "pointerdown" ? PDOWN + 1 : 0; }, true);
   function barColour(now) { if (!TOUCHY || !scene || now - barAt < 2 || PDOWN || (faces && faces.turning) || BALLS().some((b) => b.rolling)) return; barAt = now;
-    try { const g = cv.getContext("2d"), k = cv.height / stage.clientHeight, y0 = Math.min(cv.height - 1, Math.round(VIS.cy * k) + 2), a = g.getImageData(cv.width >> 1, y0, 1, 1).data, b = g.getImageData(cv.width >> 1, Math.max(0, cv.height - 3 - Math.round(VIS.cy * k)), 1, 1).data;
+    try { const k = cv.height / stage.clientHeight, y0 = Math.min(cv.height - 1, Math.round(VIS.cy * k) + 2), a = pixAt(cv.width >> 1, y0), b = pixAt(cv.width >> 1, Math.max(0, cv.height - 3 - Math.round(VIS.cy * k)));
       const hx = (d) => "#" + [d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, "0")).join("");
       if (a[3]) tcol.setAttribute("content", hx(a)); if (b[3]) document.documentElement.style.background = document.body.style.background = hx(b); } catch (e) {} }
+  /* the picture as shown: the meadow's graphics canvas under the picture canvas when it is on the page (SUN.direct), else the picture canvas alone */
+  const glOn = () => !!(window.SUN && SUN.canvas && SUN.canvas.isConnected && SUN.canvas.style.visibility !== "hidden");
+  function shot() { const c = document.createElement("canvas"); c.width = cv.width; c.height = cv.height; const g = c.getContext("2d");
+    if (glOn()) g.drawImage(SUN.canvas, 0, 0, c.width, c.height); g.drawImage(cv, 0, 0); return c; }
+  const PX1 = document.createElement("canvas"); PX1.width = PX1.height = 1;
+  function pixAt(x, y) { const g = PX1.getContext("2d", { willReadFrequently: true }); g.clearRect(0, 0, 1, 1);
+    if (glOn()) { const s = SUN.canvas.width / cv.width; g.drawImage(SUN.canvas, Math.floor(x * s), Math.floor(y * s), 1, 1, 0, 0, 1, 1); }
+    g.drawImage(cv, x, y, 1, 1, 0, 0, 1, 1); return g.getImageData(0, 0, 1, 1).data; }
   phone.addEventListener("change", () => { if (scene) build(); });
   const cuts = () => (scene && scene.P.cuts) || [];
   const recT = () => VC.srcTime(au.currentTime, cuts());       // the sound has its cuts left out: its time is the video's
@@ -267,7 +326,7 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
       if (!au.paused && frame.t0 != null) for (const w of PIECE.waits || []) if (frame.t0 < w && t >= w && t - w < 1.5) { HELD = w; au.pause(); break; }
       frame.t0 = t;
       const closed = stage.classList.contains("closed"), waiting = au.paused && !closed && HELD == null, now = performance.now() / 1000;   // paused: the play mark stands where the words would
-      LBL = true; PNOW = now; skyStep(now); pkSet(waiting, now); texStep(closed, now);
+      LBL = true; PNOW = now; if (window.SUN) SUN.direct = fxOn() ? null : cv; skyStep(now); pkSet(waiting, now); texStep(closed, now);
       try { if (closed || exiting(now)) { if (hasSun()) SUN.draw(ctx, scene, t, (g) => titleDraw(g, now)); else { VC.draw(ctx, scene, -1); titleDraw(ctx, now); } }   // before the talk, and after it: the title, alive in the field
         else if (waiting && hasSun()) SUN.draw(ctx, scene, t, (g) => { pkGlass(g); return []; });
         else if (!captions && hasSun()) SUN.draw(ctx, scene, t, () => []); else { boxes = VC.draw(ctx, scene, t); if (PK.at && !hasSun()) pkWhole(ctx); }
@@ -431,8 +490,12 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
   /* what a control is, beside it while the pointer or the keyboard is on it: in the field as well, in a bordered box (Behnam,
      18 Dec 2026: "have all the hover modals like the way the font name is in the world, give the hovers a border"). The box is
      kept inside the picture, so nothing of it is cut off. */
+  /* the eye's own note (Behnam, 20 Dec 2026: "have the same modal on hover for the eyeball ... spin me or squish me or pull me
+     or drag me ... so that people know that you can't just click it"): shown while the pointer is on the eye, or for a while
+     after a tap on it on a touch screen; the words say what a pull does now */
+  const EYETIP = { on: false, pi: null, until: 0 }, HOV_GRAIN = 0.5;
   const HOV = { canvas: document.createElement("canvas"), flat: true, key: "", rect: null, unit: 0, pi: null, node: { getBoundingClientRect: () => HOV.rect } };
-  function hoverThing() { let pi = sty.querySelector(TOUCHY ? ".pball.tipped + .pinfo" : ".pball:hover + .pinfo, .pball:focus-visible + .pinfo"); if (!pi && fname && faces && (faces.held || faces.turning)) pi = fname.parentNode;   /* 18 Dec 2026: "remove the floating font name, only have font name show via the modal hover while click+dragging" */
+  function hoverThing() { let pi = sty.querySelector(TOUCHY ? ".pball.tipped + .pinfo" : ".pball:hover + .pinfo, .pball:focus-visible + .pinfo"); if (!pi && fname && faces && (faces.held || faces.turning)) pi = fname.parentNode; if (!pi && EYETIP.on && EYETIP.pi && !stage.classList.contains("closed")) pi = EYETIP.pi;   /* 18 Dec 2026: "remove the floating font name, only have font name show via the modal hover while click+dragging" */
     HOV.pi = pi; if (!pi) return null;
     const b = pi.firstChild, sp = pi.lastChild, r = pi.getBoundingClientRect(), s00 = stage.getBoundingClientRect(), s0 = { left: s00.left + VIS.cx, right: s00.right - VIS.cx, top: s00.top + VIS.cy, bottom: s00.bottom - VIS.cy }, dpr = Math.min(2, window.devicePixelRatio || 1), cs = getComputedStyle(sp), cb = getComputedStyle(b);
     const fs = parseFloat(cs.fontSize) || 11, lh = fs * 1.38, px = 10, py = 9, wmax = SMALL ? Math.max(150, s0.right - s0.left - 16 - 2 * px) : Math.min(150, s0.right - r.left - px - 6), key = b.textContent + "|" + sp.textContent + "|" + dpr + "|" + Math.round(wmax), c = HOV.canvas;
@@ -482,19 +545,25 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
   }
   function things(g, sc, t) {
     const r0 = cv.getBoundingClientRect(), kx = scene.W / r0.width, ky = scene.H / r0.height, now = performance.now() / 1000;
-    let n = grassDraw(g, kx, now); if (stage.classList.contains("styled")) for (const b of FLATS()) { const r = b.node.getBoundingClientRect(); if (!r.width) continue; const pd = (b.pad || 0) * r.width; paintBall(g, b, (r.left - pd - r0.left) * kx, (r.top - pd - r0.top) * ky, (r.width + 2 * pd) * kx, (r.height + 2 * pd) * ky, t); n++; }
+    /* a hover note is always at half the grain the matter dial gives the rest (Behnam, 20 Dec 2026: "have the like explanation
+       modals that pop up on hover always be half as granular as whatever the setting is, so they're a little bit more legible") */
+    let soft = null;
+    let n = grassDraw(g, kx, now); if (stage.classList.contains("styled") || EYETIP.on) for (const b of FLATS()) { const r = b.node.getBoundingClientRect(); if (!r.width) continue; const pd = (b.pad || 0) * r.width, X = (r.left - pd - r0.left) * kx, Y = (r.top - pd - r0.top) * ky, W = (r.width + 2 * pd) * kx, H = (r.height + 2 * pd) * ky; paintBall(g, b, X, Y, W, H, t); if (b === HOV) soft = { rect: [X, Y, W, H], k: HOV_GRAIN }; n++; }
+    if (window.SUN) SUN.thingsSoft = soft;
     /* each knob's window, its picture, over the glass the words' pass has made (knobsIn): a picture keeps its own colours, where
        the words' contrast floor would press it into one tone; it goes with the glass as the wind moves it (SUN.thingsSway) */
     { const list = []; if (stage.classList.contains("styled")) list.push(...BALLS()); if (goBall && (stage.classList.contains("closed") || exiting(now))) list.push(goBall);
       for (const b of list) { const r = b.node.getBoundingClientRect(); if (!r.width || !b.win) continue; const pd = (b.pad || 0) * r.width;
         g.globalAlpha = b === goBall && exiting(now) ? EXIT.a : 1; paintBall(g, b, (r.left - pd - r0.left) * kx, (r.top - pd - r0.top) * ky, (r.width + 2 * pd) * kx, (r.height + 2 * pd) * ky, t, { src: b.win, key: "_kw" }); n++; } g.globalAlpha = 1; }
     if (EYE.r && eyeBall) { const e = EYE.r; g.save(); if (e.flip < 1) { g.translate(e.x + e.w / 2, 0); g.scale(e.flip, 1); g.translate(-(e.x + e.w / 2), 0); } paintBall(g, eyeBall, e.x, e.y, e.w, e.h, t, { src: formed(eyeBall.win, "w"), key: "_kw" }); g.restore(); n++; }
-    if (PK.at && playBall) { const d = PK.inWords ? meshAt(PK.at.x + PK.at.s / 2, PK.at.y + PK.at.s / 2) : [0, 0], q = padded(playBall, PK.at.x + d[0], PK.at.y + d[1], PK.at.s, PK.at.s); paintBall(g, playBall, q[0], q[1], q[2], q[3], t, { src: playBall.win, key: "_kw" }); n++; }
+    if (PK.at && playBall) { const d = PK.inWords ? meshAt(PK.at.x + PK.at.s / 2, PK.at.y + PK.at.s / 2) : [0, 0], q = pkQ(d[0], d[1]); g.globalAlpha = PK.at.a == null ? 1 : PK.at.a; paintBall(g, playBall, q[0], q[1], q[2], q[3], t, { src: playBall.win, key: "_kw" }); g.globalAlpha = 1; n++; }
     n += puffDraw(g, kx, now);
     n += dndDraw(g, kx, now, t);
     return n > 0;
   }
-  if (window.SUN && SUNNY) { SUN.things = things; SUN.warp = warp; SUN.lift = lift; SUN.thingsSway = 1; stage.classList.add("infield"); }
+  if (window.SUN && SUNNY) { SUN.things = things; SUN.warp = warp; SUN.lift = lift; SUN.thingsSway = 1; stage.classList.add("infield");
+    /* 20 Dec 2026 ("let's do this too"): the meadow's frame shown straight from its graphics canvas, no copy each frame */
+    if (SUN.canvas && !SUN.canvas.isConnected) { SUN.canvas.id = "glv"; SUN.canvas.setAttribute("aria-hidden", "true"); SUN.canvas.style.visibility = "hidden"; stage.insertBefore(SUN.canvas, cv); } }
 
 
   /* ---------- the opening (Behnam, 18 Dec 2026: "when it does load, can the page immediately be live, with the title and
@@ -610,10 +679,26 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
      retire the various stylized versions"): paused, it stands where the words would, made as they are and tugged with them;
      at a wait it stands small under the words. Its glass goes through the words' pass, its window over it in the layer of things */
   const PK = { at: null, inWords: false };
-  function pkSet(waiting, now) { PK.at = null; PK.inWords = false; if (!scene || !playBall) return; const S = scene.S || scene.H * 0.08;
-    if (waiting) { const k = CALM ? 1 : 1 + 0.04 * Math.sin(now * 2.2), dy = CALM ? 0 : Math.sin(now * 1.6) * S * 0.05, s = S * 2.1 * k, cy = scene.H / 2 + dy;   /* 20 Dec 2026: "make sure it's centered. It's sitting a little bit high right now ... for whatever window size": the middle of the picture, which is also the middle of what is in sight when a phone's picture is cut at the edges */ PK.at = { x: scene.W / 2 - s / 2, y: cy - s / 2, s }; PK.inWords = true; }
-    else if (HELD != null && au.paused) { const ay = posY(scene), by = BOXS ? BOXS[3] : ay + S, s = S * 1.15; let y = by + S * 0.85; if (y > scene.H - S * 0.6) y = (BOXS ? BOXS[1] : ay - S) - S * 0.85; PK.at = { x: scene.W / 2 - s / 2, y: y - s / 2, s }; }
-    pkPlace(); }
+  function pkSet(waiting, now) { PK.at = null; PK.inWords = false; const kind0 = PK.kind; PK.kind = null; if (!scene || !playBall) { if (window.SUN) SUN.burrow = null; return; } const S = scene.S || scene.H * 0.08;
+    if (waiting) { const k = CALM ? 1 : 1 + 0.04 * Math.sin(now * 2.2), dy = CALM ? 0 : Math.sin(now * 1.6) * S * 0.05, s = S * 2.1 * k, cy = scene.H / 2 + dy;   /* 20 Dec 2026: "make sure it's centered. It's sitting a little bit high right now ... for whatever window size": the middle of the picture, which is also the middle of what is in sight when a phone's picture is cut at the edges */ PK.at = { x: scene.W / 2 - s / 2, y: cy - s / 2, s }; PK.inWords = true; PK.kind = "w"; }
+    else if (HELD != null && au.paused) { const ay = posY(scene), by = BOXS ? BOXS[3] : ay + S, s = S * 1.15; let y = by + S * 0.85; if (y > scene.H - S * 0.6) y = (BOXS ? BOXS[1] : ay - S) - S * 0.85; PK.at = { x: scene.W / 2 - s / 2, y: y - s / 2, s }; PK.kind = "h"; }
+    if (PK.kind && PK.kind !== kind0) PK.t0 = CALM ? -1e9 : now;   // it has just come up: from the grass
+    leap(now); pkPlace(); }
+  /* ---------- the knob comes up from the grass (Behnam, 20 Dec 2026: "Every time the play button comes up not including the very
+     open page. From the grass, so it'll need to come up kind of not fully at the foreground, but maybe behind some of the blades
+     of grass, and have it leap up ... anytime you click to pause, the button will quickly leap up from within the grass"). It
+     peeks up among the nearest blades, crouches, and leaps to its place, stretched along the leap and squashed as it lands;
+     the nearest grass stands in front of it while it is low (SUN.burrow). LEAP's values are in the bank (leapBank) */
+  const LEAP = Object.assign({ dur: 0.85, depth: 0.45, over: 0.12, stretch: 0.3, crouch: 0.22 }, PIECE.leap || {});
+  const backOut = (w, c) => 1 + (1 + c) * (w - 1) ** 3 + c * (w - 1) ** 2, backV = (w, c) => (3 * (1 + c) * (w - 1) ** 2 + 2 * c * (w - 1)) / (3 + c);
+  function leap(now) { const A = PK.at; if (window.SUN) SUN.burrow = null; if (!A) return; A.sx = A.sy = A.a = 1;
+    const u = (now - (PK.t0 == null ? -1e9 : PK.t0)) / Math.max(0.05, LEAP.dur); if (u >= 1 || u < 0) return;
+    const s = A.s, cy = A.y + s / 2, ys = Math.max(scene.H * 0.72 + s * LEAP.depth, cy + s * 0.8), c = clampN(LEAP.crouch, 0.02, 0.6), c1 = LEAP.over * 17; let y;
+    if (u < c) { const w = u / c, e = 1 - (1 - w) ** 2; y = ys + s * 0.55 * (1 - e); A.sy = 1 - 0.16 * e * LEAP.stretch / 0.3; A.sx = 1 + 0.1 * e * LEAP.stretch / 0.3; }   // peeks up among the blades and crouches
+    else { const w = (u - c) / (1 - c), vn = backV(w, c1); y = ys + (cy - ys) * backOut(w, c1); A.sy = Math.max(0.6, 1 + LEAP.stretch * vn); A.sx = 1 / Math.sqrt(A.sy); }   // the leap: stretched along it, then a settle past its place and back
+    A.y = y - s / 2; A.a = c01(u / 0.05);
+    if (window.SUN) SUN.burrow = { rect: [A.x - s * 0.6, A.y - s * 0.6, s * 2.2, s * 2.2], k: 1 }; dirty = true; }
+  const pkQ = (dx, dy) => { const A = PK.at, w = A.s * (A.sx || 1), h = A.s * (A.sy || 1); return padded(playBall, A.x + dx + (A.s - w) / 2, A.y + dy + (A.s - h) / 2, w, h); };
   /* the play knob's own node lies over the place it is painted, so it is taken and pulled as the opening's knob is; while it is
      held it stays where it was taken (the goo does the stretching) */
   function pkPlace() { const h = PK.host; if (!h) return; if (!PK.at) { if (h.style.display !== "none") { h.style.display = "none"; if (PK.pull) PK.pull.drop(); } return; }
@@ -623,8 +708,8 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
     const key = [cx.toFixed(1), cy.toFixed(1), sz.toFixed(1)].join(); if (h.style.display === "none") h.style.display = ""; if (PK.key === key) return; PK.key = key;
     h.style.left = cx.toFixed(1) + "px"; h.style.top = cy.toFixed(1) + "px"; h.style.setProperty("--bsz", sz.toFixed(1) + "px"); }
   const padded = (b, x, y, w, h) => { const p = b.pad || 0; return [x - p * w, y - p * h, w * (1 + 2 * p), h * (1 + 2 * p)]; };   // a gooey ball's canvases have room past the rim for the stretch
-  const pkGlass = (g) => { if (!PK.at) return; const q = padded(playBall, PK.at.x, PK.at.y, PK.at.s, PK.at.s); paintBall(g, playBall, q[0], q[1], q[2], q[3], recT(), { src: playBall.glass, real: true, key: "_kg" }); };
-  const pkWhole = (g) => { if (!PK.at) return; const q = padded(playBall, PK.at.x, PK.at.y, PK.at.s, PK.at.s); g.drawImage(playBall.canvas, q[0], q[1], q[2], q[3]); };
+  const pkGlass = (g) => { if (!PK.at) return; const q = pkQ(0, 0), a0 = g.globalAlpha; g.globalAlpha = a0 * (PK.at.a == null ? 1 : PK.at.a); paintBall(g, playBall, q[0], q[1], q[2], q[3], recT(), { src: playBall.glass, real: true, key: "_kg" }); g.globalAlpha = a0; };
+  const pkWhole = (g) => { if (!PK.at) return; const q = pkQ(0, 0), a0 = g.globalAlpha; g.globalAlpha = a0 * (PK.at.a == null ? 1 : PK.at.a); g.drawImage(playBall.canvas, q[0], q[1], q[2], q[3]); g.globalAlpha = a0; };
   /* where the mesh has moved a place of the picture to (scene units), so the window keeps with the glass it was tugged with */
   function meshAt(x, y) { const m = MESH; if (!m.live || !m.cols || !meshOK()) return [0, 0]; const c = clampN(x / m.sx, 0, m.cols - 1.001), r = clampN(y / m.sy, 0, m.rows - 1.001), c0 = Math.floor(c), r0 = Math.floor(r), u = c - c0, v = r - r0, i = r0 * m.cols + c0, j = i + m.cols;
     const L = (a, kk) => ((a[i] - kk[i]) * (1 - u) + (a[i + 1] - kk[i + 1]) * u) * (1 - v) + ((a[j] - kk[j]) * (1 - u) + (a[j + 1] - kk[j + 1]) * u) * v; return [L(m.x, m.ox), L(m.y, m.oy)]; }
@@ -874,7 +959,12 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
   au.addEventListener("ended", () => { $("gol").textContent = "again"; $("open").classList.remove("out"); stage.classList.add("closed"); EXIT.t0 = null; meshRest(); HINT.t0 = performance.now() / 1000; HINT.taps = 0; HINT.txt = "(spin me to begin)"; TAPGO = false; if (goBall) goBall.set(0.5, 0.5); styleSet(false, true); });
   au.addEventListener("seeked", () => { dirty = true; });
   const start = () => { if ($("go").disabled) return; if (au.ended) au.currentTime = 0; play(); };
-  stage.addEventListener("click", (e) => { if (e.target.closest("#style, #styleb, a")) return; if (swallow) { swallow = false; return; } if (stage.classList.contains("closed")) { if (e.target.closest("#go")) begin([0, 160]); else hintNow(); } else toggle(); });
+  /* the click a browser sends after a knob is let go belongs to the knob, which has acted on its own pointerup (20 Dec 2026: "it'll
+     do the animation of releasing ... a burst of the dandelions, but then it remains there": that click went on to toggle, and paused
+     the talk the release had just begun) */
+  stage.addEventListener("click", (e) => { if (e.target.closest("#style, #styleb, a, #pkh")) return; if (swallow) { swallow = false; return; } if (stage.classList.contains("closed")) { if (e.target.closest("#go")) begin([0, 160]); else hintNow(); }
+    else if (au.paused && PK.at && playBall) knobShake(playBall);   /* paused, a click elsewhere does not play: the knob shakes, to be pulled and let go (Behnam, 20 Dec 2026: "clicking anywhere but the playback (except for the style eye ...) just cause the playback button to wiggle/vibrate, insisting you have to click/drag it to play again") */
+    else toggle(); });
   stage.addEventListener("pointermove", (e) => { if (hasSun()) { const r = cv.getBoundingClientRect(); if (r.width) SUN.stir((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); } });
   const step = (s) => { if (au.duration) { au.currentTime = Math.min(au.duration - 0.05, Math.max(0, au.currentTime + s)); dirty = true; } };
   document.addEventListener("keydown", (e) => { if (e.key === "Tab") document.documentElement.classList.add("kbd"); }, true);
@@ -910,7 +1000,7 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
   $("styleb").onclick = (e) => { if (!e.detail) styleSet(!styleOn()); };   // a key (Enter, space) opens and closes; a hand pulls and lets go (pullable, below)
   /* weather across, matter up: one ball, turned by hand; the small sky in its window shows where its face now points */
   const br = document.createElement("div"); br.className = "pballs"; sty.appendChild(br);
-  const pad = PS.ball(br, { size: BSZ, value: [0.5, 0.5],
+  const pad = PS.ball(br, { size: BSZ, value: [0.5, MATTER0],
     window: (g, r, time, info) => PS.pict(g, info.x, info.y, 0, 0, r), onDraw: () => { dirty = true; },
     onInput: (x, y) => { ST.dials.weather = x; ST.dials.matter = y; apply(); } });
   const info = (host, name, body, keep) => { const d = document.createElement("div"); d.className = "pinfo" + (keep ? " keep" : ""); const b = document.createElement("b"), sp = document.createElement("span"); b.textContent = name; sp.textContent = body; d.append(b, sp); host.appendChild(d); return b; };
@@ -959,7 +1049,7 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
     fname = info(fr, ST.font.toLowerCase(), "The letters' face, one on each side of the die. Turn it or let it tumble; the side that comes to rest facing you is chosen. A click gives the face as made.", true); fname.id = "fname";
   }
   /* everything back where the piece was made (no button: a click on each control gives its own back; tests use this) */
-  const reset = () => { ST = made(); pad.set(0.5, 0.5); meshRest(); if (tugBall) { tugBall.set(0, 0); Object.assign(TUG, TUGB); } for (const w of Object.values(wheels)) w.set(0, 0); fontSync(); apply(); };
+  const reset = () => { ST = made(); pad.set(0.5, MATTER0); meshRest(); if (tugBall) { tugBall.set(0, 0); Object.assign(TUG, TUGB); } for (const w of Object.values(wheels)) w.set(0, 0); fontSync(); apply(); };
   function madeSync() {}
   /* the music: a ball as well (Behnam, 18 Dec 2026: "have the music volume also be a sphere now but with a floating eighth note in
      the middle, and have it function like the surface of a vibrating liquid where the dimensions are something like volume and
@@ -1021,6 +1111,7 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
   function pullable(el, o) { let gd = null; const B = () => o.ball();
     const k = () => { const b = B(), r = b && b.node.getBoundingClientRect(); return r && r.width ? BSZ / r.width : 1; };
     const up = (e) => { const q = gd; gd = null; if (!q) return; const b = B(); if (!o.self && b) b.free(); const dx = e.clientX - q.x, dy = e.clientY - q.y;
+      swallow = true; setTimeout(() => { swallow = false; }, 400);   // the click that follows is this release's, wherever it lands
       if (Math.hypot(dx, dy) < FAR.knob) { knobJiggle(b); if (o.tap) o.tap(); return; } o.go(dx, dy); };
     const drop = () => { const q = gd; gd = null; const b = B(); if (q && b) b.free(); };
     el.addEventListener("pointerdown", (e) => { if (e.button || !scene || (o.ok && !o.ok())) return; gd = { x: e.clientX, y: e.clientY, k: k() };
@@ -1033,16 +1124,35 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
     window.addEventListener("blur", drop);
     window.addEventListener("pointermove", (e) => { if (gd && e.pointerType !== "touch" && !(e.buttons & 1)) up(e); }, true);
     return { held: () => !!gd, drop }; }
+  /* a shake that insists: side to side a few times, the goo stretching each way */
+  function knobShake(b) { if (!b || CALM) return; JIG.t0 = performance.now() / 1000; JIG.b = b; [11, -10, 8, -6, 3].forEach((x, i) => setTimeout(() => b.pull(x, (i % 2 ? 1 : -1) * 1.5), i * 55)); setTimeout(() => b.free(), 5 * 55); dirty = true; }
   function knobJiggle(b) { if (!b || CALM) return; JIG.t0 = performance.now() / 1000; JIG.b = b; const a = Math.random() * 6.283; b.pull(Math.cos(a) * 9, Math.sin(a) * 9); setTimeout(() => b.free(), 70); dirty = true; }
   PK.host = document.createElement("div"); PK.host.id = "pkh"; PK.host.style.display = "none"; stage.append(PK.host);
   playBall = PS.ball(PK.host, { size: BSZ, value: [0.5, 0.5], label: "drag and release to play", text: () => "drag and release to play", goo: () => TUG, window: playWin, onDraw: () => { dirty = true; }, onInput: () => {} });
   playBall.node.setAttribute("role", "button");
   playBall.node.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); if (au.paused) { knobPuff([0, 160]); play(); } } });
+  /* the leap's bank: closed at rest; "see it" pauses (if playing) and plays the leap again; "copy" puts the values on the clipboard */
+  if (!/(^|\.)behnamarzaghi\.github\.io$/.test(location.hostname)) { const bk = document.createElement("div"); bk.id = "leapbank";
+    const ROWS = [["dur", "time (s)", 0.3, 2, 0.01], ["depth", "depth", 0, 1.5, 0.01], ["over", "overshoot", 0, 0.3, 0.005], ["stretch", "stretch", 0, 0.8, 0.01], ["crouch", "crouch", 0.02, 0.5, 0.01]];
+    bk.innerHTML = '<div class="lbin">' + ROWS.map(([k, n, a, b, st]) => `<label>${n}<input type="range" data-k="${k}" min="${a}" max="${b}" step="${st}" value="${LEAP[k]}"><span>${LEAP[k]}</span></label>`).join("") + '<div class="lbrow"><button data-a="see">see it</button><button data-a="copy">copy</button></div></div><button data-a="bank">leap</button>';
+    document.body.append(bk);
+    bk.addEventListener("input", (e) => { const k = e.target.dataset.k; if (!k) return; LEAP[k] = +e.target.value; e.target.nextElementSibling.textContent = e.target.value; });
+    bk.addEventListener("click", (e) => { const a = e.target.dataset && e.target.dataset.a; if (a === "bank") bk.classList.toggle("open");
+      else if (a === "see") { if (!au.paused) au.pause(); PK.t0 = performance.now() / 1000; dirty = true; }
+      else if (a === "copy") { const v = JSON.stringify(LEAP); if (navigator.clipboard) navigator.clipboard.writeText(v).catch(() => {}); e.target.textContent = "copied"; setTimeout(() => { e.target.textContent = "copy"; }, 1200); } }); }
   PK.pull = pullable(playBall.node, { ball: () => playBall, self: true, ok: () => !!PK.at && au.paused, go: (dx, dy) => { if (!au.paused) return; knobPuff([dx, dy]); play(); } });
   eyeBall = PS.ball($("styleb"), { size: BSZ, value: [0.5, 0.5], al: 44, label: "style", window: eyeWin, goo: () => TUG, onDraw: () => { dirty = true; }, onInput: () => {} });
   EYE.pull = pullable($("styleb"), { ball: () => eyeBall, self: false, ok: () => !stage.classList.contains("closed"), tap: () => { if (!EYE.dz) blink(EYE.show === "word" ? "eye" : null, 0.16); }, go: () => styleSet(!styleOn()) });
   { const n = eyeBall.node; n.classList.add("peye"); n.tabIndex = -1; n.removeAttribute("role"); n.removeAttribute("aria-label"); n.setAttribute("aria-hidden", "true");
-    $("styleb").addEventListener("pointerenter", (e) => { if (e.pointerType !== "touch" && !EYE.bl && !EYE.dz && EYE.show === "eye") blink("word", 0.3); }); }
+    $("styleb").addEventListener("pointerenter", (e) => { if (e.pointerType !== "touch" && !EYE.bl && !EYE.dz && EYE.show === "eye") blink("word", 0.3); });
+    const tip = document.createElement("div"); tip.className = "pinfo eyetip"; tip.setAttribute("aria-hidden", "true"); const tb = document.createElement("b"), ts = document.createElement("span"); tb.textContent = "style"; tip.append(tb, ts); $("styleb").appendChild(tip); EYETIP.pi = tip;
+    const words = () => { ts.textContent = `Spin me, squish me: pull me and let go, and the styles ${styleOn() ? "close" : "open"}. A click only shakes me.`; };
+    const show = (on, ms) => { words(); clearTimeout(EYETIP.tm); EYETIP.on = on; if (on && ms) EYETIP.tm = setTimeout(() => { EYETIP.on = false; dirty = true; }, ms); dirty = true; };
+    $("styleb").addEventListener("pointerenter", (e) => { if (e.pointerType !== "touch") show(true); });
+    $("styleb").addEventListener("pointerleave", (e) => { if (e.pointerType !== "touch" && !EYE.pull.held()) show(false); });
+    $("styleb").addEventListener("pointerup", (e) => { if (e.pointerType === "touch") show(true, 3200); else words(); });
+    $("styleb").addEventListener("focus", () => { if ($("styleb").matches(":focus-visible")) show(true); });
+    $("styleb").addEventListener("blur", () => show(false)); }
   { const gn = goBall.node; let gd = null; gn.id = "gob"; gn.setAttribute("role", "button");
     const sp = (e) => { const r = cv.getBoundingClientRect(); return [scene.W / (r.width || 1), scene.H / (r.height || 1)]; };
     gn.addEventListener("pointerdown", (e) => { if (e.button || !scene) return; gd = { x: e.clientX, y: e.clientY, moved: false, k: sp(e) }; });
@@ -1073,7 +1183,7 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
     for (const f of FONTS) if (!fams.has(f)) out.push(["no font file", f]);
     if (faces && FONTS[faces.index] !== want && !faces.turning && !faces.held) out.push(["die side", FONTS[faces.index], want]);
     return out; }
-  window.__piece = { faceDrift, tune: TUNE, plates: () => TL.plates || [], vis: VIS, begin, jiggle, titleBoxes: () => TL.boxes || [], hint: HINT, puff: () => PUFF, exit: EXIT, get sound() { return { freed: FREED, prime: PRIME, tapgo: TAPGO }; }, get go() { return goBall; }, get eye() { return eyeBall; }, get play() { return playBall; }, eyeState: EYE, pk: PK, blink, get scene() { return scene; }, get state() { return JSON.parse(JSON.stringify(ST)); }, get fx() { return FX; }, get music() { return music; }, style: PS, waiting: () => au.paused && !stage.classList.contains("closed") && HELD == null, wheels, pad, reset, get faces() { return faces; }, get pull() { return tugBall; }, things: () => BALLS().concat(FLATS()).length, get wave() { return wave; }, tug: TUG, mesh: { get live() { return MESH.live; }, get held() { return MESH.held; }, get far() { let f = 0; for (let i = 0; i < (MESH.x || []).length; i++) f = Math.max(f, Math.hypot(MESH.x[i] - MESH.ox[i], MESH.y[i] - MESH.oy[i])); return f; }, at: (x, y) => { if (!meshOK()) return [0, 0]; const i = meshNear([x, y]); return [MESH.x[i] - MESH.ox[i], MESH.y[i] - MESH.oy[i]]; }, get inside() { for (let i = 0; i < (MESH.x || []).length; i++) if (MESH.x[i] < -0.01 || MESH.y[i] < -0.01 || MESH.x[i] > MESH.W + 0.01 || MESH.y[i] > MESH.H + 0.01) return false; return true; } }, get held() { return HELD; }, wordsBox, get captions() { return captions; }, recT, piece: PIECE, title: () => titleLay(), dnd: DND, grass: GR, wave2: WAVE, waveNow, get moff() { return MOFF; }, seek: SEEK, knobs: KA, flip: LBA, styleOn, lift, dnc: DNC, dial: (x, y) => { pad.set(x, y); ST.dials.weather = x; ST.dials.matter = y; apply(); }, frameErr: () => frame.err || "" };
+  window.__piece = { shot, glOn, leap: LEAP, faceDrift, lookNow, tune: TUNE, plates: () => TL.plates || [], vis: VIS, begin, jiggle, titleBoxes: () => TL.boxes || [], hint: HINT, puff: () => PUFF, exit: EXIT, get sound() { return { freed: FREED, prime: PRIME, tapgo: TAPGO }; }, get go() { return goBall; }, get eye() { return eyeBall; }, get play() { return playBall; }, eyeState: EYE, pk: PK, blink, get scene() { return scene; }, get state() { return JSON.parse(JSON.stringify(ST)); }, get fx() { return FX; }, get music() { return music; }, style: PS, waiting: () => au.paused && !stage.classList.contains("closed") && HELD == null, wheels, pad, reset, get faces() { return faces; }, get pull() { return tugBall; }, things: () => BALLS().concat(FLATS()).length, get wave() { return wave; }, tug: TUG, mesh: { get live() { return MESH.live; }, get held() { return MESH.held; }, get far() { let f = 0; for (let i = 0; i < (MESH.x || []).length; i++) f = Math.max(f, Math.hypot(MESH.x[i] - MESH.ox[i], MESH.y[i] - MESH.oy[i])); return f; }, at: (x, y) => { if (!meshOK()) return [0, 0]; const i = meshNear([x, y]); return [MESH.x[i] - MESH.ox[i], MESH.y[i] - MESH.oy[i]]; }, get inside() { for (let i = 0; i < (MESH.x || []).length; i++) if (MESH.x[i] < -0.01 || MESH.y[i] < -0.01 || MESH.x[i] > MESH.W + 0.01 || MESH.y[i] > MESH.H + 0.01) return false; return true; } }, get held() { return HELD; }, wordsBox, get captions() { return captions; }, recT, piece: PIECE, title: () => titleLay(), dnd: DND, grass: GR, wave2: WAVE, waveNow, get moff() { return MOFF; }, seek: SEEK, knobs: KA, flip: LBA, styleOn, lift, dnc: DNC, dial: (x, y) => { pad.set(x, y); ST.dials.weather = x; ST.dials.matter = y; apply(); }, frameErr: () => frame.err || "" };
 })();
 </script>
 </body>
