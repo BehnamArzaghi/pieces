@@ -72,6 +72,11 @@ body.ready #pc { opacity: 1; }
 #go { position: absolute !important; left: 50%; top: var(--goy, 62%); width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); border: 0; padding: 0; background: transparent; color: transparent; font-size: 0; }
 #gob { position: absolute !important; left: 50%; top: var(--goy, 62%); --bsz: var(--gos, 88px); transform: translate(-50%, -50%); }
 #gob:focus, #gob:focus-visible { outline: none; }
+#pkh { position: absolute; z-index: 2; width: 0; height: 0; }
+#pkh .pball { position: absolute !important; left: 0; top: 0; transform: translate(-50%, -50%); filter: none; }
+#pkh .pball:focus, #pkh .pball:focus-visible { outline: none; }
+#pkh .pball canvas { opacity: 0; }   /* painted with the words (pkGlass, things); the node is only where the hand takes it */
+#styleb { cursor: grab; touch-action: none; }
 html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
 #go:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
 /* style, in Technically Speaking's manner: one word at the picture's corner; the controls lie on the picture with no plate under them */
@@ -174,7 +179,7 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
 
   /* ---------- the look: as made (P0), and as the dials, the wheels and the face now have it */
   const P0 = PIECE.look, BASE = VC.params(P0), PS = window.PieceStyle, SUNNY = +BASE.sun > 0;
-  const FONTS = (PIECE.fonts && PIECE.fonts.length ? PIECE.fonts : [BASE.font]).filter((f) => VC.FONTS[f]);
+  const FONTS = (PIECE.fonts && PIECE.fonts.length ? PIECE.fonts : [BASE.font]).filter((f) => VC.FONTS[f] && !VC.FONTS[f].layer);   // a "layer" entry (Bungee's Shade and Inline) is part of another face, never a side of the die
   const made = () => ({ dials: { weather: 0.5, matter: 0.5 }, wheels: { letters: [0, 0], motion: [0, 0] }, tug: [0, 0], font: BASE.font });
   let ST = made(), FX = { trails: 0, print: 0 };
   /* a phone held upright gets the tall picture (9:16), as reels are; turned on its side, or on a computer, the picture as made */
@@ -184,7 +189,8 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
   let scene = null, dirty = true, captions = true, sig = "", bt = 0;
   const TALLPOS = 0.64, posY = sc => { const p = sc.P.position == null ? 0.5 : +sc.P.position; return sc.H > sc.W ? sc.H * (0.15 + 0.5 * p) : sc.H * p; };   // 18 Dec 2026, phone: "move the overall text block for the captions to be lower a little bit ... more perfectly centered in the screen". The engine sets tall captions in its box (y 288 to 1248 of 1920), which posY repeats
   function lookNow() { const r = PS.compose(P0, Object.assign({ aspect: aspect() }, ST)); r.fx.words = PIECE.data.words; FX = r.fx; r.P.safe = "centre"; if (r.P.aspect === "9:16") { r.P.sunZoom = 1.35; r.P.position = TALLPOS; if (r.P.spans) r.P.spans = r.P.spans.map(sp => Object.assign({}, sp, { look: Object.assign({}, sp.look, { position: TALLPOS }) })); } return r.P; }   // 18 Dec 2026, on his phone: "the captions are a little off axis, slightly left-aligned, can you center them"
-  const sigOf = (P) => JSON.stringify(Object.keys(P).filter((k) => !LIVE_KEYS.includes(k) && typeof P[k] !== "object").map((k) => [k, P[k]]));
+  const sigOne = (P) => Object.keys(P).filter((k) => !LIVE_KEYS.includes(k) && typeof P[k] !== "object").map((k) => [k, P[k]]);
+  const sigOf = (P) => JSON.stringify([sigOne(P)].concat((P.spans || []).map((sp) => sigOne(sp.look || {}))));   // a stretch's own look counts too (20 Dec 2026: the die left "Mere Dark" in its made face)
   const faceReady = (f) => Promise.all([200, 400, 500, 600, 700, 900].map((w) => document.fonts.load(`${w} 40px "${f}"`)).concat((VC.FONTS[f] || {}).italic ? [document.fonts.load(`italic 400 40px "${f}"`)] : [])).catch(() => {});
   async function fontsReady() {
     const all = PIECE.faces.map((f) => f.family).filter((f, i, a) => a.indexOf(f) === i), later = (PIECE.fonts || []).slice(1), fams = all.filter((f) => !later.includes(f));
@@ -194,7 +200,7 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
   }
   function build() {
     const P = lookNow(), was = scene && scene.W / scene.H; sig = sigOf(P);
-    scene = VC.buildScene(PIECE.data, P, measure); dirty = true;
+    scene = VC.buildScene(PIECE.data, P, measure); dirty = true; TEX.want = null;
     if (was && Math.abs(was - scene.W / scene.H) > 1e-6) resize();
     const cel = (Q) => Q && +Q.sun > 0 && Q.sunLetters === "cel";
     if (window.GLYPHS && (cel(scene.P) || (scene.spans || []).some((s) => cel(s.scene && s.scene.P)))) GLYPHS.ready(scene).then(() => { dirty = true; }).catch(() => {});
@@ -203,9 +209,21 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
   function apply() {
     const P = lookNow(); if (!scene) return;
     for (const k of LIVE_KEYS) if (P[k] != null) scene.P[k] = P[k];
+    (scene.spans || []).forEach((s, i) => { const L = ((P.spans || [])[i] || {}).look; if (L && s.scene) for (const k of LIVE_KEYS) if (L[k] != null) s.scene.P[k] = L[k]; });   // and onto each stretch's own scene
+    TEX.want = null; texStep(stage.classList.contains("closed"), performance.now() / 1000);
     dirty = true; madeSync();
     if (sigOf(P) !== sig) { clearTimeout(bt); bt = setTimeout(build, 90); }
   }
+
+  /* the title page in full sharpness (Behnam, 20 Dec 2026: "the level of pixelation at the title screen. Can it be at 0? ... and only
+     after you drag and release and everything puffs away into dandelions, can that then slide the parameter of pixelness to its
+     default state"): the grain of the field and of the words (sunTex, sunWordTex) is held at nothing while the title is up, and
+     once the seeds have mostly blown off (TEX.wait s after the release) it slides to what the dials say over TEX.dur s */
+  const TEX = { k: 0, want: null, at: null, wait: 1.6, dur: 3.5, last: 0 };
+  function texStep(closed, now) { if (!scene) return; if (!TEX.want) TEX.want = { sunTex: +scene.P.sunTex || 0, sunWordTex: +scene.P.sunWordTex || 0 };
+    const dt = Math.min(0.1, now - (TEX.last || now)), up = closed && !exiting(now); TEX.last = now;
+    if (up) { TEX.at = null; TEX.k = 0; } else { if (TEX.at == null) TEX.at = now; TEX.k = CALM ? 1 : now - TEX.at < TEX.wait ? 0 : Math.min(1, TEX.k + dt / TEX.dur); }
+    const e = TEX.k * TEX.k * (3 - 2 * TEX.k); for (const k of ["sunTex", "sunWordTex"]) { const v = +(TEX.want[k] * e).toFixed(4); if (scene.P[k] !== v) { scene.P[k] = v; dirty = true; } } }
 
   /* ---------- the picture: as large as the window lets it be */
   const VIS = { f: 1, cx: 0, cy: 0, cover: false };
@@ -249,7 +267,7 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
       if (!au.paused && frame.t0 != null) for (const w of PIECE.waits || []) if (frame.t0 < w && t >= w && t - w < 1.5) { HELD = w; au.pause(); break; }
       frame.t0 = t;
       const closed = stage.classList.contains("closed"), waiting = au.paused && !closed && HELD == null, now = performance.now() / 1000;   // paused: the play mark stands where the words would
-      LBL = true; PNOW = now; skyStep(now); pkSet(waiting, now);
+      LBL = true; PNOW = now; skyStep(now); pkSet(waiting, now); texStep(closed, now);
       try { if (closed || exiting(now)) { if (hasSun()) SUN.draw(ctx, scene, t, (g) => titleDraw(g, now)); else { VC.draw(ctx, scene, -1); titleDraw(ctx, now); } }   // before the talk, and after it: the title, alive in the field
         else if (waiting && hasSun()) SUN.draw(ctx, scene, t, (g) => { pkGlass(g); return []; });
         else if (!captions && hasSun()) SUN.draw(ctx, scene, t, () => []); else { boxes = VC.draw(ctx, scene, t); if (PK.at && !hasSun()) pkWhole(ctx); }
@@ -448,7 +466,7 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
       if ((amt.ember || 0) > 0.02) { q.globalCompositeOperation = "source-atop"; const gr = q.createRadialGradient(n0 / 2, n1 / 2, 0, n0 / 2, n1 / 2, n0 / 2); gr.addColorStop(0, `rgba(255,236,190,${(0.4 * amt.ember).toFixed(3)})`); gr.addColorStop(1, `rgba(255,120,40,${(0.25 * amt.ember).toFixed(3)})`); q.fillStyle = gr; q.fillRect(0, 0, n0, n1); }   // ember: lit from within
       q.globalCompositeOperation = "source-over"; }
     let live = P.after === "live" ? 1 : 0.35, L = loudNow(t), rip = (+P.ripple || 0) * live, shi = (+P.shimmer || 0) * live, glo = (+P.glow || 0), lin = (+P.linger || 0) * live;
-    if (b === goBall && !CALM) { const a = now - JIG.t0; if (a >= 0 && a < 0.9) { const e = Math.exp(-a / 0.28); L = Math.max(L, e * (0.55 + 0.45 * Math.sin(a * 2 * Math.PI * 6))); rip = Math.max(rip, 0.9); shi = Math.max(shi, 0.7); glo = Math.max(glo, 0.8); dirty = true; } }   // a tap: the motion knob's swell and shimmer, by a pulse that dies away
+    if (b === (JIG.b || goBall) && !CALM) { const a = now - JIG.t0; if (a >= 0 && a < 0.9) { const e = Math.exp(-a / 0.28); L = Math.max(L, e * (0.55 + 0.45 * Math.sin(a * 2 * Math.PI * 6))); rip = Math.max(rip, 0.9); shi = Math.max(shi, 0.7); glo = Math.max(glo, 0.8); dirty = true; } }   // a tap: the motion knob's swell and shimmer, by a pulse that dies away
     const k = 1 + 0.16 * rip * L + 0.02 * rip * Math.sin(now * 5 + x * 0.01), jx = shi * L * u0 * 0.035 * Math.sin(now * 47 + y), jy = shi * L * u0 * 0.035 * Math.sin(now * 53 + 1 + x), sw = w * k, sh = h * k;
     const put = (img, ox, oy, kk) => g.drawImage(img, cx - w * kk / 2 + ox, cy - h * kk / 2 + oy, w * kk, h * kk);
     if (lin > 0.02) { const gh = (K._gh = (K._gh || []).filter((q) => now - q[0] < 0.5).slice(-5)); gh.push([now, k, jx, jy]);                       // linger: an after-image
@@ -471,7 +489,7 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
       for (const b of list) { const r = b.node.getBoundingClientRect(); if (!r.width || !b.win) continue; const pd = (b.pad || 0) * r.width;
         g.globalAlpha = b === goBall && exiting(now) ? EXIT.a : 1; paintBall(g, b, (r.left - pd - r0.left) * kx, (r.top - pd - r0.top) * ky, (r.width + 2 * pd) * kx, (r.height + 2 * pd) * ky, t, { src: b.win, key: "_kw" }); n++; } g.globalAlpha = 1; }
     if (EYE.r && eyeBall) { const e = EYE.r; g.save(); if (e.flip < 1) { g.translate(e.x + e.w / 2, 0); g.scale(e.flip, 1); g.translate(-(e.x + e.w / 2), 0); } paintBall(g, eyeBall, e.x, e.y, e.w, e.h, t, { src: formed(eyeBall.win, "w"), key: "_kw" }); g.restore(); n++; }
-    if (PK.at && playBall) { const d = PK.inWords ? meshAt(PK.at.x + PK.at.s / 2, PK.at.y + PK.at.s / 2) : [0, 0]; paintBall(g, playBall, PK.at.x + d[0], PK.at.y + d[1], PK.at.s, PK.at.s, t, { src: playBall.win, key: "_kw" }); n++; }
+    if (PK.at && playBall) { const d = PK.inWords ? meshAt(PK.at.x + PK.at.s / 2, PK.at.y + PK.at.s / 2) : [0, 0], q = padded(playBall, PK.at.x + d[0], PK.at.y + d[1], PK.at.s, PK.at.s); paintBall(g, playBall, q[0], q[1], q[2], q[3], t, { src: playBall.win, key: "_kw" }); n++; }
     n += puffDraw(g, kx, now);
     n += dndDraw(g, kx, now, t);
     return n > 0;
@@ -545,10 +563,16 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
       const age = now - s.t0, al = Math.min(1, age / 0.08) * Math.pow(Math.max(0, 1 - age / s.life), 1.2);
       if (al > 0.003) { PS.seed(g, s.x, s.y, kx * s.k, clampN((s.bx + s.dx) * 0.0016 / u, -1.1, 1.1), al); n++; } }
     PUFF = PUFF.filter((s) => now - s.t0 < s.life); if (!PUFF.length) PUFFT = 0; return n; }
+  /* the later play knob goes to seed alone when it is pulled and let go */
+  function knobPuff(pull) { if (CALM || !PK.at || !scene) return; const d = PK.inWords ? meshAt(PK.at.x + PK.at.s / 2, PK.at.y + PK.at.s / 2) : [0, 0], cx = PK.at.x + PK.at.s / 2 + d[0], cy = PK.at.y + PK.at.s / 2 + d[1], r = PK.at.s / 2, now = performance.now() / 1000;
+    const pl = Math.hypot(pull[0], pull[1]), dir = pl > 1 ? [-pull[0] / pl, -pull[1] / pl] : [0, -1], sp0 = Math.min(2400, Math.max(420, pl * 3.2));
+    for (let n = 0; n < 60; n++) { const a0 = Math.random() * 6.283, rr = Math.sqrt(Math.random()) * r * 0.6, x = cx + Math.cos(a0) * rr, y = cy + Math.sin(a0) * rr, q = Math.random(), a = (Math.random() - 0.5) * 1.1, ca = Math.cos(a), sa = Math.sin(a), bd = [dir[0] * ca - dir[1] * sa, dir[0] * sa + dir[1] * ca];
+      PUFF.push({ sx: x, sy: y, ci: -1, x, y, bx: bd[0] * sp0 * (0.35 + 0.8 * q), by: bd[1] * sp0 * (0.35 + 0.8 * q), dx: 0, dy: 0, t0: now + 0.02 + Math.random() * 0.12, life: 1.3 + 1.1 * Math.random(), k: 0.9 + 0.9 * Math.random(), ph: Math.random() * 6.283, on: false }); }
+    dirty = true; }
   /* let go after a drag (or a key): the talk begins and the title goes to seed */
   function begin(pull) { const now = performance.now() / 1000; if ($("go").disabled || !stage.classList.contains("closed") || exiting(now)) return;
     start(); if (CALM) { meshRest(); return; } puff(pull); meshRelease(); EXIT.t0 = now; dirty = true; }
-  function jiggle() { JIG.t0 = performance.now() / 1000; HINT.taps++; if (HINT.taps >= 3) HINT.txt = "(drag and release)"; hintNow();
+  function jiggle() { JIG.t0 = performance.now() / 1000; JIG.b = goBall; HINT.taps++; if (HINT.taps >= 3) HINT.txt = "(drag and release)"; hintNow();
     if (goBall && !CALM) { const a = Math.random() * 6.283; goBall.pull(Math.cos(a) * 9, Math.sin(a) * 9); setTimeout(() => goBall && goBall.free(), 70); } dirty = true; }
   function hintNow() { const now = performance.now() / 1000; HINT.t0 = Math.min(HINT.t0, now - 1.6); dirty = true; }
   function titleDraw(g, now) { const L = titleLay(), W = scene.W, H = scene.H, pal = scene.pal || {}, ink = pal.ink || "#f6efe4", S = scene.S || H * 0.08, R = S * 1.15 * 0.5, lh = L.px * 1.06, sh = L.spx * 1.3;
@@ -588,9 +612,19 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
   const PK = { at: null, inWords: false };
   function pkSet(waiting, now) { PK.at = null; PK.inWords = false; if (!scene || !playBall) return; const S = scene.S || scene.H * 0.08;
     if (waiting) { const k = CALM ? 1 : 1 + 0.04 * Math.sin(now * 2.2), dy = CALM ? 0 : Math.sin(now * 1.6) * S * 0.05, s = S * 2.1 * k, cy = posY(scene) + dy; PK.at = { x: scene.W / 2 - s / 2, y: cy - s / 2, s }; PK.inWords = true; }
-    else if (HELD != null && au.paused) { const ay = posY(scene), by = BOXS ? BOXS[3] : ay + S, s = S * 1.15; let y = by + S * 0.85; if (y > scene.H - S * 0.6) y = (BOXS ? BOXS[1] : ay - S) - S * 0.85; PK.at = { x: scene.W / 2 - s / 2, y: y - s / 2, s }; } }
-  const pkGlass = (g) => { if (PK.at) paintBall(g, playBall, PK.at.x, PK.at.y, PK.at.s, PK.at.s, recT(), { src: playBall.glass, real: true, key: "_kg" }); };
-  const pkWhole = (g) => { if (PK.at) g.drawImage(playBall.canvas, PK.at.x, PK.at.y, PK.at.s, PK.at.s); };
+    else if (HELD != null && au.paused) { const ay = posY(scene), by = BOXS ? BOXS[3] : ay + S, s = S * 1.15; let y = by + S * 0.85; if (y > scene.H - S * 0.6) y = (BOXS ? BOXS[1] : ay - S) - S * 0.85; PK.at = { x: scene.W / 2 - s / 2, y: y - s / 2, s }; }
+    pkPlace(); }
+  /* the play knob's own node lies over the place it is painted, so it is taken and pulled as the opening's knob is; while it is
+     held it stays where it was taken (the goo does the stretching) */
+  function pkPlace() { const h = PK.host; if (!h) return; if (!PK.at) { if (h.style.display !== "none") { h.style.display = "none"; if (PK.pull) PK.pull.drop(); } return; }
+    if (PK.pull && PK.pull.held()) return;
+    const r0 = cv.getBoundingClientRect(), rs = stage.getBoundingClientRect(); if (!r0.width) return; const k = r0.width / scene.W, d = PK.inWords ? meshAt(PK.at.x + PK.at.s / 2, PK.at.y + PK.at.s / 2) : [0, 0];
+    const cx = r0.left - rs.left + (PK.at.x + PK.at.s / 2 + d[0]) * k, cy = r0.top - rs.top + (PK.at.y + PK.at.s / 2 + d[1]) * k, sz = Math.max(24, PK.at.s * k);
+    const key = [cx.toFixed(1), cy.toFixed(1), sz.toFixed(1)].join(); if (h.style.display === "none") h.style.display = ""; if (PK.key === key) return; PK.key = key;
+    h.style.left = cx.toFixed(1) + "px"; h.style.top = cy.toFixed(1) + "px"; h.style.setProperty("--bsz", sz.toFixed(1) + "px"); }
+  const padded = (b, x, y, w, h) => { const p = b.pad || 0; return [x - p * w, y - p * h, w * (1 + 2 * p), h * (1 + 2 * p)]; };   // a gooey ball's canvases have room past the rim for the stretch
+  const pkGlass = (g) => { if (!PK.at) return; const q = padded(playBall, PK.at.x, PK.at.y, PK.at.s, PK.at.s); paintBall(g, playBall, q[0], q[1], q[2], q[3], recT(), { src: playBall.glass, real: true, key: "_kg" }); };
+  const pkWhole = (g) => { if (!PK.at) return; const q = padded(playBall, PK.at.x, PK.at.y, PK.at.s, PK.at.s); g.drawImage(playBall.canvas, q[0], q[1], q[2], q[3]); };
   /* where the mesh has moved a place of the picture to (scene units), so the window keeps with the glass it was tugged with */
   function meshAt(x, y) { const m = MESH; if (!m.live || !m.cols || !meshOK()) return [0, 0]; const c = clampN(x / m.sx, 0, m.cols - 1.001), r = clampN(y / m.sy, 0, m.rows - 1.001), c0 = Math.floor(c), r0 = Math.floor(r), u = c - c0, v = r - r0, i = r0 * m.cols + c0, j = i + m.cols;
     const L = (a, kk) => ((a[i] - kk[i]) * (1 - u) + (a[i + 1] - kk[i + 1]) * u) * (1 - v) + ((a[j] - kk[j]) * (1 - u) + (a[j + 1] - kk[j + 1]) * u) * v; return [L(m.x, m.ox), L(m.y, m.oy)]; }
@@ -667,7 +701,7 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
     EYE.r = { x, y, w, h, flip };
     g.save(); g.setTransform(cnv.width / scene.W, 0, 0, cnv.height / scene.H, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
     if (flip < 1) { g.translate(x + w / 2, 0); g.scale(flip, 1); g.translate(-(x + w / 2), 0); }
-    paintBall(g, eyeBall, x, y, w, h, recT(), { src: formed(eyeBall.glass, "g"), real: true, key: "_kg" });
+    { const q = padded(eyeBall, x, y, w, h); EYE.r = { x: q[0], y: q[1], w: q[2], h: q[3], flip }; paintBall(g, eyeBall, q[0], q[1], q[2], q[3], recT(), { src: formed(eyeBall.glass, "g"), real: true, key: "_kg" }); }
     if (document.activeElement === $("styleb") && $("styleb").matches(":focus-visible")) { g.beginPath(); g.arc(x + w / 2, y + h / 2, w / 2 + 3 * kx, 0, 2 * Math.PI); g.lineWidth = 2 * kx; g.strokeStyle = "#f6efe4"; g.stroke(); }
     g.restore(); }
 
@@ -873,7 +907,7 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
     if (quick || CALM || NOANIM || on === was) { KA.dir = 0; rowsOf().forEach((r) => { r.style.transform = ""; }); stage.classList.toggle("styled", on); return; }
     dizzy(on ? 1 : -1);   // the knobs whiz by and spin the eye
     KA.t0 = performance.now() / 1000; KA.dir = on ? 1 : -1; if (on) stage.classList.add("styled"); knobStep(KA.t0); }
-  $("styleb").onclick = () => styleSet(!styleOn());
+  $("styleb").onclick = (e) => { if (!e.detail) styleSet(!styleOn()); };   // a key (Enter, space) opens and closes; a hand pulls and lets go (pullable, below)
   /* weather across, matter up: one ball, turned by hand; the small sky in its window shows where its face now points */
   const br = document.createElement("div"); br.className = "pballs"; sty.appendChild(br);
   const pad = PS.ball(br, { size: BSZ, value: [0.5, 0.5],
@@ -979,8 +1013,34 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
   build(); resize(); for (const w of Object.values(wheels)) w.redraw(); requestAnimationFrame(frame);
   goBall = PS.ball($("open"), { size: 108, value: [0.5, 0.5], label: "drag and release to begin", text: () => "drag and release to begin", goo: () => TUG, onDraw: () => { dirty = true; }, onInput: () => {},
     window: playWin });
-  playBall = PS.ball(document.createElement("div"), { size: BSZ, value: [0.5, 0.5], label: "play", window: playWin, onDraw: () => { dirty = true; }, onInput: () => {} });
-  eyeBall = PS.ball($("styleb"), { size: BSZ, value: [0.5, 0.5], al: 44, label: "style", window: eyeWin, onDraw: () => { dirty = true; }, onInput: () => {} });
+  /* one knob, one gesture (Behnam, 20 Dec 2026: "I would like for that to be the exact element used for all of these subsequent
+     play/pause buttons and its interaction ... And then can we also use that exact same thing for the style eyeball, so that to
+     pull release is how you turn the styling on ... And then you can do that again for closing the style window"): the later play
+     knob and the eye are gooey balls on the pull's settings (TUG), as the opening's knob is; a pull past FAR.knob and a release
+     does their thing, a tap only shakes them. The release is heard however it comes (gup/gdrop, 19 Dec 2026). */
+  function pullable(el, o) { let gd = null; const B = () => o.ball();
+    const k = () => { const b = B(), r = b && b.node.getBoundingClientRect(); return r && r.width ? BSZ / r.width : 1; };
+    const up = (e) => { const q = gd; gd = null; if (!q) return; const b = B(); if (!o.self && b) b.free(); const dx = e.clientX - q.x, dy = e.clientY - q.y;
+      if (Math.hypot(dx, dy) < FAR.knob) { knobJiggle(b); if (o.tap) o.tap(); return; } o.go(dx, dy); };
+    const drop = () => { const q = gd; gd = null; const b = B(); if (q && b) b.free(); };
+    el.addEventListener("pointerdown", (e) => { if (e.button || !scene || (o.ok && !o.ok())) return; gd = { x: e.clientX, y: e.clientY, k: k() };
+      if (!o.self) { try { el.setPointerCapture(e.pointerId); } catch (er) {} e.preventDefault(); e.stopPropagation(); } });
+    el.addEventListener("pointermove", (e) => { if (!gd) return; if (e.pointerType !== "touch" && !(e.buttons & 1)) { up(e); return; }
+      if (!o.self) { const b = B(); if (b) b.pull((e.clientX - gd.x) * gd.k, (e.clientY - gd.y) * gd.k); } });
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", drop);
+    el.addEventListener("lostpointercapture", (e) => { if (gd) up(e); });
+    window.addEventListener("blur", drop);
+    window.addEventListener("pointermove", (e) => { if (gd && e.pointerType !== "touch" && !(e.buttons & 1)) up(e); }, true);
+    return { held: () => !!gd, drop }; }
+  function knobJiggle(b) { if (!b || CALM) return; JIG.t0 = performance.now() / 1000; JIG.b = b; const a = Math.random() * 6.283; b.pull(Math.cos(a) * 9, Math.sin(a) * 9); setTimeout(() => b.free(), 70); dirty = true; }
+  PK.host = document.createElement("div"); PK.host.id = "pkh"; PK.host.style.display = "none"; stage.append(PK.host);
+  playBall = PS.ball(PK.host, { size: BSZ, value: [0.5, 0.5], label: "drag and release to play", text: () => "drag and release to play", goo: () => TUG, window: playWin, onDraw: () => { dirty = true; }, onInput: () => {} });
+  playBall.node.setAttribute("role", "button");
+  playBall.node.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); if (au.paused) { knobPuff([0, 160]); play(); } } });
+  PK.pull = pullable(playBall.node, { ball: () => playBall, self: true, ok: () => !!PK.at && au.paused, go: (dx, dy) => { if (!au.paused) return; knobPuff([dx, dy]); play(); } });
+  eyeBall = PS.ball($("styleb"), { size: BSZ, value: [0.5, 0.5], al: 44, label: "style", window: eyeWin, goo: () => TUG, onDraw: () => { dirty = true; }, onInput: () => {} });
+  EYE.pull = pullable($("styleb"), { ball: () => eyeBall, self: false, ok: () => !stage.classList.contains("closed"), tap: () => { if (!EYE.dz) blink(EYE.show === "word" ? "eye" : null, 0.16); }, go: () => styleSet(!styleOn()) });
   { const n = eyeBall.node; n.classList.add("peye"); n.tabIndex = -1; n.removeAttribute("role"); n.removeAttribute("aria-label"); n.setAttribute("aria-hidden", "true");
     $("styleb").addEventListener("pointerenter", (e) => { if (e.pointerType !== "touch" && !EYE.bl && !EYE.dz && EYE.show === "eye") blink("word", 0.3); }); }
   { const gn = goBall.node; let gd = null; gn.id = "gob"; gn.setAttribute("role", "button");
@@ -1004,7 +1064,16 @@ html.kbd #gob:focus-visible { outline: 2px solid #f6efe4; outline-offset: 4px; }
   HINT.t0 = performance.now() / 1000; $("gol").textContent = "play"; $("go").disabled = false;
   /* shown only now, whole: the faces are in, the words are laid out and the field has drawn (18 Dec 2026: "ensure the loading page doesn't glitch through multiple formats, but appears/loads intentionally, maybe a slow fade-in, or waiting until fully ready") */
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add("ready")));
-  window.__piece = { tune: TUNE, plates: () => TL.plates || [], vis: VIS, begin, jiggle, titleBoxes: () => TL.boxes || [], hint: HINT, puff: () => PUFF, exit: EXIT, get sound() { return { freed: FREED, prime: PRIME, tapgo: TAPGO }; }, get go() { return goBall; }, get eye() { return eyeBall; }, get play() { return playBall; }, eyeState: EYE, pk: PK, blink, get scene() { return scene; }, get state() { return JSON.parse(JSON.stringify(ST)); }, get fx() { return FX; }, get music() { return music; }, style: PS, waiting: () => au.paused && !stage.classList.contains("closed") && HELD == null, wheels, pad, reset, get faces() { return faces; }, get pull() { return tugBall; }, things: () => BALLS().concat(FLATS()).length, get wave() { return wave; }, tug: TUG, mesh: { get live() { return MESH.live; }, get held() { return MESH.held; }, get far() { let f = 0; for (let i = 0; i < (MESH.x || []).length; i++) f = Math.max(f, Math.hypot(MESH.x[i] - MESH.ox[i], MESH.y[i] - MESH.oy[i])); return f; }, at: (x, y) => { if (!meshOK()) return [0, 0]; const i = meshNear([x, y]); return [MESH.x[i] - MESH.ox[i], MESH.y[i] - MESH.oy[i]]; }, get inside() { for (let i = 0; i < (MESH.x || []).length; i++) if (MESH.x[i] < -0.01 || MESH.y[i] < -0.01 || MESH.x[i] > MESH.W + 0.01 || MESH.y[i] > MESH.H + 0.01) return false; return true; } }, get held() { return HELD; }, wordsBox, get captions() { return captions; }, recT, piece: PIECE, title: () => titleLay(), dnd: DND, grass: GR, wave2: WAVE, waveNow, get moff() { return MOFF; }, seek: SEEK, knobs: KA, flip: LBA, styleOn, lift, dnc: DNC, dial: (x, y) => { pad.set(x, y); ST.dials.weather = x; ST.dials.matter = y; apply(); }, frameErr: () => frame.err || "" };
+  /* the die and the words must agree (20 Dec 2026, after the die stopped reaching the "Mere Dark" stretch): every look the engine
+     draws from, the top one and each stretch's own, is in the face chosen, and every side of the die has its font file on the page.
+     Empty when all is well; the tests call it after every turn of the die. See piece/README.md, "Changing the font bank". */
+  function faceDrift() { const out = [], want = ST.font, fams = new Set([...document.fonts].map((f) => f.family.replace(/^["']|["']$/g, "")));
+    if (scene && scene.P.font !== want) out.push(["look", scene.P.font, want]);
+    for (const [i, s] of (scene && scene.spans || []).entries()) if (s.scene && s.scene.P.font !== want) out.push(["stretch " + (s.name || i), s.scene.P.font, want]);
+    for (const f of FONTS) if (!fams.has(f)) out.push(["no font file", f]);
+    if (faces && FONTS[faces.index] !== want && !faces.turning && !faces.held) out.push(["die side", FONTS[faces.index], want]);
+    return out; }
+  window.__piece = { faceDrift, tune: TUNE, plates: () => TL.plates || [], vis: VIS, begin, jiggle, titleBoxes: () => TL.boxes || [], hint: HINT, puff: () => PUFF, exit: EXIT, get sound() { return { freed: FREED, prime: PRIME, tapgo: TAPGO }; }, get go() { return goBall; }, get eye() { return eyeBall; }, get play() { return playBall; }, eyeState: EYE, pk: PK, blink, get scene() { return scene; }, get state() { return JSON.parse(JSON.stringify(ST)); }, get fx() { return FX; }, get music() { return music; }, style: PS, waiting: () => au.paused && !stage.classList.contains("closed") && HELD == null, wheels, pad, reset, get faces() { return faces; }, get pull() { return tugBall; }, things: () => BALLS().concat(FLATS()).length, get wave() { return wave; }, tug: TUG, mesh: { get live() { return MESH.live; }, get held() { return MESH.held; }, get far() { let f = 0; for (let i = 0; i < (MESH.x || []).length; i++) f = Math.max(f, Math.hypot(MESH.x[i] - MESH.ox[i], MESH.y[i] - MESH.oy[i])); return f; }, at: (x, y) => { if (!meshOK()) return [0, 0]; const i = meshNear([x, y]); return [MESH.x[i] - MESH.ox[i], MESH.y[i] - MESH.oy[i]]; }, get inside() { for (let i = 0; i < (MESH.x || []).length; i++) if (MESH.x[i] < -0.01 || MESH.y[i] < -0.01 || MESH.x[i] > MESH.W + 0.01 || MESH.y[i] > MESH.H + 0.01) return false; return true; } }, get held() { return HELD; }, wordsBox, get captions() { return captions; }, recT, piece: PIECE, title: () => titleLay(), dnd: DND, grass: GR, wave2: WAVE, waveNow, get moff() { return MOFF; }, seek: SEEK, knobs: KA, flip: LBA, styleOn, lift, dnc: DNC, dial: (x, y) => { pad.set(x, y); ST.dials.weather = x; ST.dials.matter = y; apply(); }, frameErr: () => frame.err || "" };
 })();
 </script>
 </body>

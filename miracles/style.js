@@ -78,7 +78,18 @@
     return o; }   // a choice (a word, not a number) is taken once the pull is this strong
 
   function compose(P0, st) {
-    const VC = root.VC, base = VC.params(P0), P = JSON.parse(JSON.stringify(P0)), fx = { trails: 0, print: 0 }, sun = +base.sun > 0;
+    const VC = root.VC, P = JSON.parse(JSON.stringify(P0)), fx = { trails: 0, print: 0 };
+    /* the visitor's choices go onto every look the recording has: the look as made and each stretch's own look (P.spans[].look,
+       a whole look of its own that the engine draws in place of P). 20 Dec 2026: Miracles' "Mere Dark" stretch, about 17:46 to
+       the end, kept its own font while the die turned, because only the top look was set. Each look moves from its own base. */
+    shape(P, VC.params(P0), st, fx, true);
+    for (const sp of P.spans || []) if (sp.look) shape(sp.look, VC.params(sp.look), st, fx, false);
+    if (st.aspect) P.aspect = st.aspect;
+    P.sway = 0; P.trace = 0; for (const sp of P.spans || []) if (sp.look) { if (sp.look.sway) sp.look.sway = 0; if (sp.look.trace) sp.look.trace = 0; }   // no sway, and no line of the voice's melody anywhere (Behnam, 17 Dec 2026)
+    return { P, fx };
+  }
+  function shape(P, base, st, fx, top) {
+    const VC = root.VC, sun = +base.sun > 0;
     const val = (k) => (P[k] != null ? P[k] : base[k]);
     const put = (k, v) => { if (!sun && k.slice(0, 3) === "sun") return; P[k] = typeof v === "number" && RANGE[k] ? +clamp(v, RANGE[k][0], RANGE[k][1]).toFixed(3) : v; };
     for (const [id, w] of Object.entries(WHEELS)) {
@@ -93,16 +104,13 @@
       const v = (st.dials || {})[d.key]; if (v == null || Math.abs(v - 0.5) < 1e-6) continue;
       const T = v < 0.5 ? d.lo : d.hi, u = Math.abs(v - 0.5) * 2;
       for (const [k, t] of Object.entries(T)) {
-        if (k === "fx") { for (const [f, a] of Object.entries(t)) fx[f] = Math.max(fx[f], a * u); }
+        if (k === "fx") { if (top) for (const [f, a] of Object.entries(t)) fx[f] = Math.max(fx[f], a * u); }
         else if (k === "exp") { for (const e of EXPRESSIVE) if (+base[e] > 0) P[e] = +(base[e] * lerp(1, t, u)).toFixed(4); }
         else if (typeof t === "number") put(k, +val(k) + (t - +base[k]) * u);
         else if (u > 0.5) put(k, t);
       }
     }
     if (st.font && VC.FONTS[st.font]) { P.font = st.font; const W = VC.FONTS[st.font].w; if (W) P.weight = clamp(+val("weight"), W[0], W[1]); }
-    if (st.aspect) P.aspect = st.aspect;
-    P.sway = 0; P.trace = 0; for (const sp of P.spans || []) if (sp.look) { if (sp.look.sway) sp.look.sway = 0; if (sp.look.trace) sp.look.trace = 0; }   // no sway, and no line of the voice's melody anywhere (Behnam, 17 Dec 2026)
-    return { P, fx };
   }
 
   /* ---------- letters as each setting makes them, small, for the wheels (a 2D likeness of the field's letter passes) */
